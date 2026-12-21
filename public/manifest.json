@@ -5,8 +5,8 @@
   "description": "Мессенджер Mesht",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#070b14",
-  "theme_color": "#070b14",
+  "background_color": "#101011",
+  "theme_color": "#101011",
   "orientation": "portrait-primary",
   "categories": ["social", "communication"],
   "icons": [

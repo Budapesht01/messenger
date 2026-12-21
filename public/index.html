@@ -1,114 +1,142 @@
 <!DOCTYPE html>
-<html data-theme="dark">
+<html lang="ru" data-theme="dark">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, interactive-widget=resizes-content">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
     <link rel="manifest" href="/manifest.json">
-    <meta name="theme-color" id="themeColorMeta" content="#0a0f1e">
+    <meta name="theme-color" id="themeColorMeta" content="#101011">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Mesht">
     <link rel="apple-touch-icon" href="/logo.png">
     <title>Mesht</title>
-    <link rel="icon" type="image/x-icon" href="logo.png">
-    <link rel="stylesheet" href="style.css?v=glass1">
+    <link rel="icon" type="image/svg+xml" href="/mesht.svg">
+    <link rel="stylesheet" href="style.css?v=signal1">
+    <link rel="stylesheet" href="signal.css?v=signal1">
 </head>
 <body>
 
-<div id="splashScreen" style="position:fixed;inset:0;background:radial-gradient(ellipse at 50% 40%, #0e1628 0%, #070b14 60%, #040609 100%);display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:99999;transition:opacity 0.5s ease;">
-    <div style="position:absolute;width:320px;height:320px;border-radius:50%;background:radial-gradient(circle, rgba(99,160,255,0.12) 0%, transparent 70%);top:50%;left:50%;transform:translate(-50%,-60%);pointer-events:none;"></div>
-    <div id="splashLogo" style="width:90px;height:90px;border-radius:24px;overflow:hidden;box-shadow:0 0 50px rgba(99,160,255,0.25),0 20px 60px rgba(0,0,0,0.6);opacity:0;transform:scale(0.7) translateY(20px);transition:all 0.6s cubic-bezier(0.34,1.4,0.64,1);margin-bottom:20px;">
-        <img src="/logo.png" style="width:100%;height:100%;object-fit:cover;">
-    </div>
-    <div id="splashTitle" style="font-family:'DM Sans',sans-serif;font-size:30px;font-weight:700;color:#f0f2f8;letter-spacing:-0.5px;opacity:0;transform:translateY(10px);transition:all 0.5s ease 0.25s;margin-bottom:6px;">Mesht</div>
-    <div id="splashSub" style="font-family:'DM Sans',sans-serif;font-size:13px;color:rgba(240,242,248,0.35);opacity:0;transform:translateY(8px);transition:all 0.5s ease 0.4s;">мессенджер</div>
-    <div id="splashDots" style="position:absolute;bottom:60px;display:flex;gap:6px;opacity:0;transition:opacity 0.4s ease 0.7s;">
-        <span style="width:5px;height:5px;border-radius:50%;background:rgba(99,160,255,0.6);animation:dotPulse 1.2s 0.0s infinite ease-in-out alternate;display:block;"></span>
-        <span style="width:5px;height:5px;border-radius:50%;background:rgba(99,160,255,0.6);animation:dotPulse 1.2s 0.2s infinite ease-in-out alternate;display:block;"></span>
-        <span style="width:5px;height:5px;border-radius:50%;background:rgba(99,160,255,0.6);animation:dotPulse 1.2s 0.4s infinite ease-in-out alternate;display:block;"></span>
-    </div>
+<svg class="symbol-library" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+        <symbol id="i-mark" viewBox="0 0 24 24"><path stroke="none" fill="currentColor" d="M0 20 6 4h5l2 7 4-7h5l2 16h-5l-1-8-5 7h-3l-2-8-3 9Z"/></symbol>
+        <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></symbol>
+        <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></symbol>
+        <symbol id="i-friends" viewBox="0 0 24 24"><path d="M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-9l-6 4v-4a2 2 0 0 1-1-2Z"/><path d="M8 9h8m-8 4h5"/></symbol>
+        <symbol id="i-groups" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a6 5 0 0 1 6-5h2a6 5 0 0 1 6 5v1M16 5a3.5 3.5 0 0 1 0 6.5M18 14a5 5 0 0 1 4 5v1"/></symbol>
+        <symbol id="i-channels" viewBox="0 0 24 24"><path d="M3 10h5l12-6v15L8 13H3Zm5 0v3l2 7H6l-2-7"/></symbol>
+        <symbol id="i-requests" viewBox="0 0 24 24"><path d="M3 13 6 4h12l3 9v7H3Zm0 0h5l2 3h4l2-3h5"/></symbol>
+        <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="m9 3 1-1h4l1 3 3 1 2-.4 2 4-2 2v2l2 2-2 3.5-3-.5-2 1-1 2h-4l-1-2-2-1-3 .5L2 16l2-2v-3L2 9l2-3.5L7 6l2-1Z"/></symbol>
+        <symbol id="i-saved" viewBox="0 0 24 24"><path d="M5 4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v17l-7-4-7 4Z"/></symbol>
+        <symbol id="i-call" viewBox="0 0 24 24"><path d="M5 3h3l2 5-2.5 2.5a15 15 0 0 0 6 6L16 14l5 2v3c0 1.5-1 2-2.5 2A17 17 0 0 1 3 5.5C3 4 3.5 3 5 3Z"/></symbol>
+        <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12Q12-3 22 12 12 27 2 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+        <symbol id="i-bell" viewBox="0 0 24 24"><path d="M4 17h16l-2-4V9a6 6 0 0 0-12 0v4Zm6 4h4"/></symbol>
+        <symbol id="signal" viewBox="0 0 700 340">
+            <path stroke="currentColor" opacity=".3" stroke-dasharray="2 6" d="M0 170H700M157 12V328M543 12V328"/>
+            <g id="signalLines" stroke="currentColor" fill="none" stroke-width="1.25"></g>
+            <g fill="currentColor">
+                <circle cx="157" cy="170" r="4"/><circle cx="543" cy="170" r="4"/>
+            </g>
+            <path stroke="currentColor" fill="none" d="M151 15h12m-6-6v12m380 304h12m-6-6v12"/>
+        </symbol>
+    </defs>
+</svg>
+<div id="splashScreen" hidden aria-hidden="true">
+    <span id="splashLogo"></span><span id="splashTitle">Mesht</span>
+    <span id="splashSub">Мессенджер</span><span id="splashDots"></span>
 </div>
-<style>
-@keyframes dotPulse {
-    from { opacity:0.3; transform:scale(0.8); }
-    to   { opacity:1;   transform:scale(1.2); }
-}
-</style>
-    <!-- Авторизация -->
-    <div id="auth" class="auth-container" style="display:flex;position:fixed;top:0;left:0;width:100vw;height:100vh;align-items:center;justify-content:center;">
-    <div class="auth-card">
-        <h2 id="authTitle">Добро пожаловать</h2>
+
+<!-- Авторизация -->
+<div id="auth" class="auth-container">
+    <header class="poster">
+        <div class="poster-caption micro"><svg class="glyph" aria-hidden="true"><use href="#i-mark"/></svg> Мессенджер <i></i><span id="authProgress" aria-hidden="true">01 / 01</span></div>
+        <h1><img src="/wordmark.svg" alt="Mesht"></h1>
+        <svg class="wave" aria-hidden="true" viewBox="0 0 700 340"><use href="#signal"/></svg>
+        <div class="scale micro" aria-hidden="true"><span>00</span><span>25</span><span>50</span><span>75</span><span>100</span></div>
+    </header>
+    <main class="auth-card">
+        <h2 id="authTitle" aria-live="polite">Вход в Mesht</h2>
 
         <!-- Вход -->
-        <div id="loginForm">
-            <input type="email" id="loginEmail" placeholder="Email" autocomplete="email">
-            <input type="password" id="loginPassword" placeholder="Пароль" autocomplete="current-password">
+        <form novalidate onsubmit="event.preventDefault(); login()" id="loginForm">
+            <div class="field-label"><label for="loginEmail">Email</label></div>
+            <input type="email" id="loginEmail" placeholder="name@example.com" autocomplete="email">
+            <div class="field-label"><label for="loginPassword">Пароль</label> <a href="#" onclick="showForgotStep1(); return false">Забыл пароль</a></div>
+            <div class="password-field"><input type="password" id="loginPassword" placeholder="Введите пароль" autocomplete="current-password"><button type="button" class="reveal" aria-label="Показать пароль" aria-pressed="false"><svg class="glyph" aria-hidden="true"><use href="#i-eye"/></svg></button></div>
             <div class="auth-buttons">
-                <button type="button" onclick="login()">Войти</button>
+                <button type="submit">Войти<svg class="glyph" aria-hidden="true"><use href="#i-arrow"/></svg></button>
                 <button type="button" onclick="showRegStep1()">Регистрация</button>
             </div>
-            <div style="text-align:center; margin-top:8px;">
-                <a href="#" onclick="showForgotStep1()" style="font-size:13px; color:var(--accent,#6ab0f3); text-decoration:none;">Забыл пароль</a>
-            </div>
-        </div>
+        </form>
 
         <!-- Регистрация шаг 1: email -->
-        <div id="regStep1" style="display:none;">
-            <input type="email" id="regEmail" placeholder="Ваш Email" autocomplete="email">
+        <form novalidate onsubmit="event.preventDefault(); sendRegCode()" id="regStep1" style="display:none;">
+            <p class="auth-copy">Отправим на почту шестизначный код.</p>
+            <div class="field-label"><label for="regEmail">Email</label></div>
+            <input type="email" id="regEmail" placeholder="name@example.com" autocomplete="email">
             <div class="auth-buttons">
                 <button type="button" onclick="showLoginForm()">Назад</button>
-                <button type="button" onclick="sendRegCode()">Получить код</button>
+                <button type="submit">Получить код<svg class="glyph" aria-hidden="true"><use href="#i-arrow"/></svg></button>
             </div>
-        </div>
+        </form>
 
         <!-- Регистрация шаг 2: код + ник + пароль -->
-        <div id="regStep2" style="display:none;">
-            <input type="text" id="regCode" placeholder="Код из письма" autocomplete="one-time-code" inputmode="numeric" maxlength="6">
+        <form novalidate onsubmit="event.preventDefault(); verifyAndRegister()" id="regStep2" style="display:none;">
+            <p class="auth-copy">Введите код из письма. Он действует 10 минут.</p>
+            <div class="field-label"><label for="regCode">Код из письма</label></div>
+            <input type="text" id="regCode" placeholder="000000" autocomplete="one-time-code" inputmode="numeric" maxlength="6">
+            <div class="field-label"><label for="regUsername">Ник</label></div>
             <input type="text" id="regUsername" placeholder="Придумайте ник" autocomplete="username">
             <div class="auth-hint">Минимум 3 символа</div>
-            <input type="password" id="regPassword" placeholder="Придумайте пароль" autocomplete="new-password">
+            <div class="field-label"><label for="regPassword">Пароль</label></div>
+            <div class="password-field"><input type="password" id="regPassword" placeholder="Введите пароль" autocomplete="new-password"><button type="button" class="reveal" aria-label="Показать пароль" aria-pressed="false"><svg class="glyph" aria-hidden="true"><use href="#i-eye"/></svg></button></div>
             <div class="auth-hint">Минимум 8 символов</div>
             <div class="auth-buttons">
                 <button type="button" onclick="showRegStep1()">Назад</button>
-                <button type="button" onclick="verifyAndRegister()">Создать аккаунт</button>
+                <button type="submit">Создать аккаунт<svg class="glyph" aria-hidden="true"><use href="#i-arrow"/></svg></button>
             </div>
-        </div>
+        </form>
 
         <!-- Сброс пароля шаг 1: email -->
-        <div id="forgotStep1" style="display:none;">
-            <input type="email" id="forgotEmail" placeholder="Ваш Email" autocomplete="email">
+        <form novalidate onsubmit="event.preventDefault(); sendResetCode()" id="forgotStep1" style="display:none;">
+            <p class="auth-copy">Отправим на почту шестизначный код.</p>
+            <div class="field-label"><label for="forgotEmail">Email</label></div>
+            <input type="email" id="forgotEmail" placeholder="name@example.com" autocomplete="email">
             <div class="auth-buttons">
                 <button type="button" onclick="showLoginForm()">Назад</button>
-                <button type="button" onclick="sendResetCode()">Получить код</button>
+                <button type="submit">Получить код<svg class="glyph" aria-hidden="true"><use href="#i-arrow"/></svg></button>
             </div>
-        </div>
+        </form>
 
         <!-- Сброс пароля шаг 2: код + новый пароль -->
-        <div id="forgotStep2" style="display:none;">
-            <input type="text" id="resetCode" placeholder="Код из письма" autocomplete="one-time-code" inputmode="numeric" maxlength="6">
-            <input type="password" id="resetNewPassword" placeholder="Новый пароль" autocomplete="new-password">
+        <form novalidate onsubmit="event.preventDefault(); resetPassword()" id="forgotStep2" style="display:none;">
+            <p class="auth-copy">Введите код из письма. Он действует 10 минут.</p>
+            <div class="field-label"><label for="resetCode">Код из письма</label></div>
+            <input type="text" id="resetCode" placeholder="000000" autocomplete="one-time-code" inputmode="numeric" maxlength="6">
+            <div class="field-label"><label for="resetNewPassword">Новый пароль</label></div>
+            <div class="password-field"><input type="password" id="resetNewPassword" placeholder="Минимум 8 символов" autocomplete="new-password"><button type="button" class="reveal" aria-label="Показать пароль" aria-pressed="false"><svg class="glyph" aria-hidden="true"><use href="#i-eye"/></svg></button></div>
             <div class="auth-buttons">
                 <button type="button" onclick="showForgotStep1()">Назад</button>
-                <button type="button" onclick="resetPassword()">Сохранить пароль</button>
+                <button type="submit">Сохранить пароль<svg class="glyph" aria-hidden="true"><use href="#i-arrow"/></svg></button>
             </div>
-        </div>
+        </form>
 
-        <div id="authError" class="error"></div>
-    </div>
+        <div id="authError" class="error" role="status"></div>
+    </main>
 </div>
 
     <!-- Чат -->
     <div id="chat" class="chat-container" style="display:none;">
         <div class="sidebar" id="sidebar">
             <div class="sidebar-top-bar">
-                <button id="burgerBtn" class="burger-btn" onclick="toggleBurgerMenu()">
+                <button id="burgerBtn" aria-label="Меню профиля" aria-controls="burgerDropdown" aria-expanded="false" class="burger-btn" onclick="toggleBurgerMenu()">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
                 </button>
-                <span class="sidebar-title">Чаты</span>
+                <h2 class="sidebar-title">Чаты</h2>
+                <button class="quick-settings" aria-label="Настройки" onclick="openSettingsPanel()"><svg class="glyph" aria-hidden="true"><use href="#i-settings"/></svg></button>
             </div>
             <!-- Бургер дропдаун -->
             <div id="burgerDropdown" class="burger-dropdown" style="display:none;">
-                <div class="burger-profile" onclick="openOwnProfile(); closeBurgerMenu()" style="cursor:pointer;" title="Открыть профиль">
+                <div class="burger-profile" tabindex="0" role="button" onclick="openOwnProfile(); closeBurgerMenu()" style="cursor:pointer;" title="Открыть профиль">
                     <div class="burger-avatar" id="burgerAvatar">😀</div>
                     <div class="burger-profile-info" style="flex:1;">
                         <div class="burger-username" id="burgerUsername">...</div>
@@ -131,17 +159,25 @@
                     Выйти
                 </button>
             </div>
-            <div class="tabs">
-                <button class="tab-btn active" data-tab="friends" data-i18n="Друзья">Друзья</button>
-                <button class="tab-btn" data-tab="groups" data-i18n="Группы">Группы</button>
-                <button class="tab-btn" data-tab="search" data-i18n="Поиск">Поиск</button>
-                <button class="tab-btn" data-tab="channels">Каналы</button>
-                <button class="tab-btn" data-tab="requests">Запросы <span id="requestsBadge" style="display:none; background:#ef4444; color:#fff; font-size:10px; font-weight:700; padding:1px 5px; border-radius:10px; vertical-align:middle; margin-left:2px;"></span></button>
-            </div>
+            <nav class="tabs" aria-label="Разделы">
+                <span class="rail-logo" aria-label="Mesht" role="img"><svg class="glyph" aria-hidden="true"><use href="#i-mark"/></svg></span>
+                <button class="tab-btn active" data-tab="friends"><svg class="glyph" aria-hidden="true"><use href="#i-friends"/></svg><span data-i18n="Друзья">Друзья</span></button>
+                <button class="tab-btn" data-tab="groups"><svg class="glyph" aria-hidden="true"><use href="#i-groups"/></svg><span data-i18n="Группы">Группы</span></button>
+                <button class="tab-btn" data-tab="search"><svg class="glyph" aria-hidden="true"><use href="#i-search"/></svg><span data-i18n="Поиск">Поиск</span></button>
+                <button class="tab-btn" data-tab="channels"><svg class="glyph" aria-hidden="true"><use href="#i-channels"/></svg>Каналы</button>
+                <button class="tab-btn" data-tab="requests"><svg class="glyph" aria-hidden="true"><use href="#i-requests"/></svg>Запросы <span id="requestsBadge" style="display:none; background:#ef4444; color:#fff; font-size:10px; font-weight:700; padding:1px 5px; border-radius:10px; vertical-align:middle; margin-left:2px;"></span></button>
+                <button class="rail-settings" onclick="openSettingsPanel()"><svg class="glyph" aria-hidden="true"><use href="#i-settings"/></svg>Настройки</button>
+            </nav>
 
             <!-- Друзья -->
             <div class="tab-content active" id="friends-tab">
+                <label class="chat-filter">
+                    <svg class="glyph" aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="sidebarSearch" aria-label="Поиск по чатам" placeholder="Поиск по чатам" oninput="onSidebarSearch(this.value)">
+                </label>
+                <button class="saved-shortcut" onclick="openFavorites()"><svg class="glyph" aria-hidden="true"><use href="#i-saved"/></svg>Избранное</button>
+                <div class="section-rule micro">Друзья <span id="friendCount"></span></div>
                 <div id="friendsList"></div>
+                <p id="noMatches" class="empty-hint" hidden>Чаты не найдены</p>
             </div>
 
             <!-- Группы -->
@@ -149,7 +185,7 @@
                 <div class="groups-toolbar">
                     <button class="primary-btn small-btn" style="width:100%; margin-bottom:8px;" onclick="openCreateGroupModal()">Создать группу</button>
                     <div class="join-code-row">
-                        <input type="text" id="joinCodeInput" placeholder="Код приглашения...">
+                        <input type="text" id="joinCodeInput" aria-label="Код приглашения" placeholder="Код приглашения...">
                         <button onclick="joinByCode()" class="join-code-btn" title="Войти по коду">→</button>
                     </div>
                 </div>
@@ -161,7 +197,7 @@
             <!-- Поиск пользователей -->
             <div class="tab-content" id="search-tab">
                 <div class="search-box-wrap">
-                    <input type="text" id="searchUserInput" placeholder="Поиск людей, групп, каналов..." class="search-box-input" autocomplete="off">
+                    <input type="text" id="searchUserInput" aria-label="Поиск людей, групп и каналов" placeholder="Поиск людей, групп, каналов..." class="search-box-input" autocomplete="off">
                 </div>
                 <div class="search-filter-btns">
                     <button class="search-filter-btn active" data-filter="all">Все</button>
@@ -251,14 +287,16 @@
         <!-- Основная область чата -->
         <div class="main">
             <div class="chat-header" id="chatHeader">
-<button id="backBtn" class="menu-toggle mobile-only" onclick="closeChat()" style="display:none;">
+<button id="backBtn" aria-label="К списку чатов" class="menu-toggle mobile-only" onclick="closeChat()" style="display:none;">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
                 </button>
-                <div class="chat-title-wrap" onclick="if(currentChat)openUserProfile(currentChat)" style="cursor:pointer;">
+                <div class="chat-title-wrap" role="button" tabindex="0" onclick="if(currentGroupId)showGroupInfo(); else if(currentChat)openUserProfile(currentChat)" style="cursor:pointer;">
+                    <span id="threadAvatar" aria-hidden="true"></span>
                     <span class="chat-title">Выберите чат</span>
                     <span class="chat-subtitle" id="chatSubtitle"></span>
                 </div>
                 <div class="chat-header-actions">
+                    <button class="chat-call-btn" id="quickCall" hidden onclick="startCall(currentChat)" title="Позвонить"><svg class="glyph" aria-hidden="true"><use href="#i-call"/></svg></button>
                     <div class="chat-menu-wrap" id="groupMenuWrap" style="display:none; position:relative;">
                         <button class="chat-call-btn" onclick="toggleGroupMenu()" title="Действия">
                             <svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
@@ -295,9 +333,10 @@
             </div>
             <div class="no-chat-selected" id="noChatSelected">
                 <div class="no-chat-inner">
-                    <div class="no-chat-logo">М</div>
-                    <div class="no-chat-title">Mesht</div>
-                    <div class="no-chat-sub">Выберите чат чтобы начать общение</div>
+                    <div class="no-chat-logo"><svg class="wave" aria-hidden="true" viewBox="0 0 700 340"><use href="#signal"/></svg></div>
+                    <h2 class="no-chat-title">Выберите чат</h2>
+                    <p class="no-chat-sub">Или найдите человека по нику</p>
+                    <button class="primary-btn" onclick="findPeople()"><svg class="glyph" aria-hidden="true"><use href="#i-search"/></svg>Найти собеседника</button>
                 </div>
             </div>
             <div class="messages" id="messages"></div>
@@ -307,17 +346,17 @@
                     <span class="reply-bar-label">Ответ для <strong id="replyFrom"></strong></span>
                     <span class="reply-bar-text" id="replyText"></span>
                 </div>
-                <button class="reply-bar-close" onclick="editingMsgId ? cancelInlineEdit() : clearReply()">✕</button>
+                <button class="reply-bar-close" aria-label="Отменить" onclick="editingMsgId ? cancelInlineEdit() : clearReply()">✕</button>
             </div>
             <div class="input-area" id="inputArea" style="position:relative; display:none;">
                 <div class="emoji-picker-panel" id="emojiPickerPanel">
                     <div class="emoji-categories" id="emojiCategories"></div>
                     <div class="emoji-grid" id="emojiGrid"></div>
                 </div>
-                <button class="emoji-toggle-btn" id="emojiToggleBtn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><circle cx="12" cy="12" r="10"/><path d="M8 13s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg></button>
+                <button class="emoji-toggle-btn" id="emojiToggleBtn" aria-label="Эмодзи"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><circle cx="12" cy="12" r="10"/><path d="M8 13s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg></button>
                 <button class="image-upload-btn" onclick="document.getElementById('imageUploadInput').click()" title="Отправить фото"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"/></svg></button>
                 <input type="file" id="imageUploadInput" accept="image/*" style="display:none;">
-                <input type="text" id="messageInput" placeholder="Выберите чат...">
+                <input type="text" id="messageInput" aria-label="Сообщение" placeholder="Выберите чат...">
                 <!-- Панель записи голоса (скрыта по умолчанию) -->
                 <div id="voiceRecordingBar" style="display:none;align-items:center;gap:8px;flex:1;padding:0 8px;">
                     <button id="voiceCancelBtn" onclick="cancelVoiceRecord()" style="background:none;border:none;color:var(--danger,#f36a6a);cursor:pointer;font-size:13px;white-space:nowrap;">Отмена</button>
@@ -329,14 +368,14 @@
                     </div>
                 </div>
                 <button id="voiceBtn" class="send-btn" onclick="toggleVoiceRecord()" title="Голосовое сообщение" style="background:var(--glass-card);margin-right:4px;"><svg id="voiceBtnIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M19 10a7 7 0 01-14 0"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg></button>
-                <button id="sendBtn" class="send-btn"><svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><path d="M2 21l21-9L2 3v7l15 2-15 2v7z"/></svg></button>
+                <button id="sendBtn" aria-label="Отправить" class="send-btn"><svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><path d="M2 21l21-9L2 3v7l15 2-15 2v7z"/></svg></button>
             </div>
 
             <!-- Просмотр канала (встроен в .main) -->
             <div id="channelViewPanel" style="display:none; flex:1; flex-direction:column; overflow:hidden; position:absolute; inset:0; background:var(--bg-gradient); z-index:5;">
                 <div id="channelView" class="channel-view" style="display:none;">
                     <div class="channel-view-header">
-                        <button id="channelBackBtn" class="mobile-only" onclick="closeChat()" style="background:none;border:none;cursor:pointer;color:var(--accent);padding:4px 8px 4px 0;display:none;align-items:center;flex-shrink:0;">
+                        <button id="channelBackBtn" aria-label="К каналам" class="mobile-only" onclick="closeChat()" style="background:none;border:none;cursor:pointer;color:var(--accent);padding:4px 8px 4px 0;display:none;align-items:center;flex-shrink:0;">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="22" height="22"><polyline points="15 18 9 12 15 6"/></svg>
                         </button>
                         <button onclick="openChannelProfile()" style="background:none;border:none;cursor:pointer;padding:0;display:flex;align-items:center;gap:10px;flex:1;min-width:0;text-align:left;">
@@ -378,19 +417,24 @@
                     <div id="channelPostsList" class="channel-posts-area"></div>
                     <!-- Строка публикации — идентична inputArea, показывается только владельцу -->
                     <div id="postEditor" class="input-area" style="display:none; flex-shrink:0; position:relative;">
+                        <div class="post-attachment" hidden>
+                            <img id="postImagePreview" alt="Предпросмотр вложения">
+                            <span id="postImageName"></span>
+                            <button type="button" aria-label="Убрать вложение" onclick="clearPostImage()">✕</button>
+                        </div>
                         <div class="emoji-picker-panel" id="postEmojiPickerPanel">
                             <div class="emoji-categories" id="postEmojiCategories"></div>
                             <div class="emoji-grid" id="postEmojiGrid"></div>
                         </div>
-                        <button class="emoji-toggle-btn" id="postEmojiToggleBtn">
+                        <button class="emoji-toggle-btn" id="postEmojiToggleBtn" aria-label="Эмодзи">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><circle cx="12" cy="12" r="10"/><path d="M8 13s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
                         </button>
                         <button class="image-upload-btn" onclick="document.getElementById('postImageInput').click()" title="Прикрепить фото">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"/></svg>
                         </button>
                         <input type="file" id="postImageInput" accept="image/*" style="display:none;" onchange="previewPostImage(this)">
-                        <input type="text" id="postTextInput" placeholder="Сообщение...">
-                        <button id="postSendBtn" class="send-btn" onclick="submitPost()">
+                        <input type="text" id="postTextInput" aria-label="Текст публикации" placeholder="Сообщение...">
+                        <button id="postSendBtn" aria-label="Опубликовать" class="send-btn" onclick="submitPost()">
                             <svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><path d="M2 21l21-9L2 3v7l15 2-15 2v7z"/></svg>
                         </button>
                     </div>
@@ -404,7 +448,7 @@
         <div class="modal-card">
             <div class="modal-header">
                 <h3>Создать группу</h3>
-                <button class="modal-close" onclick="closeCreateGroupModal()">✕</button>
+                <button class="modal-close" aria-label="Закрыть" onclick="closeCreateGroupModal()">✕</button>
             </div>
             <div class="modal-body">
                 <div class="modal-avatar-row">
@@ -453,7 +497,7 @@
         <div class="modal-card narrow">
             <div class="modal-header">
                 <h3>Группа создана</h3>
-                <button class="modal-close" onclick="closeInviteModal()">✕</button>
+                <button class="modal-close" aria-label="Закрыть" onclick="closeInviteModal()">✕</button>
             </div>
             <div class="modal-body" style="text-align:center;">
                 <div style="font-size:14px; color:var(--text-secondary); margin-bottom:16px;" id="inviteCodeHint"></div>
@@ -524,7 +568,7 @@
         <div class="modal-card narrow">
             <div class="modal-header">
                 <h3>Настройки группы</h3>
-                <button class="modal-close" onclick="closeGroupSettings()">✕</button>
+                <button class="modal-close" aria-label="Закрыть" onclick="closeGroupSettings()">✕</button>
             </div>
             <div class="modal-body" style="gap:16px; display:flex; flex-direction:column;">
                 <!-- Avatar picker -->
@@ -578,7 +622,7 @@
         <div class="modal-card narrow">
             <div class="modal-header">
                 <h3>Редактировать сообщение</h3>
-                <button class="modal-close" id="editMsgCancelBtn">✕</button>
+                <button class="modal-close" aria-label="Закрыть" id="editMsgCancelBtn">✕</button>
             </div>
             <div class="modal-body">
                 <textarea id="editMsgInput" class="edit-msg-textarea" rows="3" placeholder="Текст сообщения..."></textarea>
@@ -595,7 +639,7 @@
         <div class="modal-card narrow">
             <div class="modal-header">
                 <h3>Удалить сообщение?</h3>
-                <button class="modal-close" onclick="document.getElementById('deleteMsgModal').classList.remove('open')">✕</button>
+                <button class="modal-close" aria-label="Закрыть" onclick="document.getElementById('deleteMsgModal').classList.remove('open')">✕</button>
             </div>
             <div class="modal-body" style="text-align:center;padding:20px;">
                 <p style="color:var(--text-secondary);font-size:14px;">Сообщение будет удалено у всех участников чата.</p>
@@ -607,7 +651,7 @@
         </div>
     </div>
 <!-- ===== ЗВОНОК UI ===== -->
-<div id="callOverlay">
+<div id="callOverlay" role="dialog" aria-labelledby="callUsername">
     <div class="call-card">
         <div id="callAvatar" class="call-avatar"></div>
         <div id="callUsername" class="call-username"></div>
@@ -615,19 +659,19 @@
         <div id="callTimer" class="call-timer" style="display:none;">0:00</div>
         <div class="call-btns">
             <div class="call-btn-wrap">
-                <button id="callAcceptBtn" onclick="acceptCall()" class="call-btn call-btn-accept" style="display:none;">
+                <button id="callAcceptBtn" aria-label="Принять звонок" onclick="acceptCall()" class="call-btn call-btn-accept" style="display:none;">
                     <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1-9.4 0-17-7.6-17-17 0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1L6.6 10.8z"/></svg>
                 </button>
                 <span class="call-btn-label" id="callAcceptLabel" style="display:none;">Принять</span>
             </div>
             <div class="call-btn-wrap">
-                <button id="callMuteBtn" onclick="toggleMute()" class="call-btn call-btn-mute" style="display:none;">
+                <button id="callMuteBtn" aria-label="Выключить микрофон" onclick="toggleMute()" class="call-btn call-btn-mute" style="display:none;">
                     <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm-1-9c0-.55.45-1 1-1s1 .45 1 1v6c0 .55-.45 1-1 1s-1-.45-1-1V5zm6 6c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/></svg>
                 </button>
                 <span class="call-btn-label" id="callMuteLabel" style="display:none;">Микрофон</span>
             </div>
             <div class="call-btn-wrap">
-                <button id="callEndBtn" onclick="endCall()" class="call-btn call-btn-end">
+                <button id="callEndBtn" aria-label="Завершить звонок" onclick="endCall()" class="call-btn call-btn-end">
                     <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1-9.4 0-17-7.6-17-17 0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1L6.6 10.8z" transform="rotate(135 12 12)"/></svg>
                 </button>
                 <span class="call-btn-label">Завершить</span>
@@ -678,11 +722,11 @@
 </div>
 
     <!-- Смена пароля -->
-<div class="modal-overlay" id="changePasswordModal">
+<div class="modal-overlay" id="changePasswordModal" role="dialog" aria-label="Сменить пароль">
     <div class="modal-card narrow">
         <div class="modal-header">
             <h3>Сменить пароль</h3>
-            <button class="modal-close" onclick="closeChangePasswordModal()">✕</button>
+            <button class="modal-close" aria-label="Закрыть" onclick="closeChangePasswordModal()">✕</button>
         </div>
         <form class="modal-body" id="changePwdForm" onsubmit="changeWithCurrent(event)">
             <input id="changePwdCurrent" class="modal-input" type="password" placeholder="Текущий пароль" aria-label="Текущий пароль" autocomplete="current-password" required>
@@ -697,18 +741,19 @@
     </div>
 </div>
     <!-- Панель настроек (TG-стиль) -->
-<div id="settingsPanel" class="settings-overlay" style="display:none;">
+<div id="settingsPanel" role="dialog" aria-modal="true" aria-label="Настройки" class="settings-overlay" style="display:none;">
     <div class="settings-overlay-inner">
         <div class="settings-overlay-header">
-            <button onclick="closeSettingsPanel()" class="settings-back-btn">
+            <button onclick="closeSettingsPanel()" class="settings-back-btn" aria-label="Закрыть настройки">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
             </button>
             <span>Настройки</span>
         </div>
         <!-- Профиль -->
-        <div class="settings-profile-block">
+        <div class="settings-profile-block"><svg class="wave" aria-hidden="true" viewBox="0 0 700 340"><use href="#signal"/></svg>
             <div class="settings-profile-avatar" id="settingsAvatar">😀</div>
             <div class="settings-profile-info">
+                <div class="micro">Профиль</div>
                 <div class="settings-profile-name" id="settingsUsername">...</div>
             </div>
         </div>
@@ -716,10 +761,10 @@
         <div class="settings-overlay-content">
             <div class="settings-panel" style="padding:0;">
                 <div class="color-selector">
-                    <label>Цвет ника:</label>
+                    <label for="colorInput">Цвет ника</label>
                     <div class="color-picker-wrapper">
                         <div class="color-preview" id="colorPreview"></div>
-                        <input type="color" id="colorInput">
+                        <input type="color" id="colorInput" aria-label="Свой цвет ника">
                         <span class="color-hex" id="colorHex">#6ab0f3</span>
                     </div>
                     <div class="color-presets">
@@ -753,12 +798,12 @@
                 <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;">
                     <span style="font-size:13px;color:var(--text-secondary);">Звук уведомлений</span>
                     <label class="toggle-switch">
-                        <input type="checkbox" id="soundToggle" onchange="saveSoundPref(this.checked)" checked>
+                        <input type="checkbox" id="soundToggle" aria-label="Звук уведомлений" onchange="saveSoundPref(this.checked)" checked>
                         <span class="toggle-slider"></span>
                     </label>
                 </div>
                 <hr class="settings-divider">
-                <div class="settings-section-title">Опасная зона</div>
+                <div class="settings-section-title">Управление аккаунтом</div>
                 <button class="settings-full-btn" style="background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.25);color:#f87171;border-radius:10px;padding:10px 14px;cursor:pointer;font-family:inherit;font-size:13px;display:flex;align-items:center;gap:8px;width:100%;" onclick="confirmDeleteAccount()">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg>
                     Удалить аккаунт
@@ -774,30 +819,30 @@
     </div>
 </div>
     <!-- Onboarding overlay -->
-    <div id="onboardingOverlay" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.85);align-items:center;justify-content:center;backdrop-filter:blur(8px);">
+    <div id="onboardingOverlay" role="dialog" aria-label="Знакомство с Mesht" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.85);align-items:center;justify-content:center;backdrop-filter:blur(8px);">
         <div class="onboarding-card" id="onboardingCard">
             <div class="onboarding-steps">
                 <!-- Step 1 -->
                 <div class="onboarding-step active" data-step="1">
-                    <div class="onboarding-icon">👋</div>
+                    <div class="onboarding-icon"><svg class="glyph" aria-hidden="true"><use href="#i-mark"/></svg></div>
                     <h2 class="onboarding-title">Добро пожаловать в Mesht</h2>
-                    <p class="onboarding-desc">Мессенджер для общения с друзьями, группами и каналами. Быстро, удобно, красиво.</p>
+                    <p class="onboarding-desc">Найдите друзей по нику или создайте группу для совместного проекта.</p>
                 </div>
                 <!-- Step 2 -->
                 <div class="onboarding-step" data-step="2">
-                    <div class="onboarding-icon">💬</div>
+                    <div class="onboarding-icon"><svg class="glyph" aria-hidden="true"><use href="#i-friends"/></svg></div>
                     <h2 class="onboarding-title">Личные сообщения</h2>
                     <p class="onboarding-desc">Найди друзей через поиск, отправь запрос — и начни общаться. Поддержка голосовых сообщений, фото и реакций.</p>
                 </div>
                 <!-- Step 3 -->
                 <div class="onboarding-step" data-step="3">
-                    <div class="onboarding-icon">👥</div>
+                    <div class="onboarding-icon"><svg class="glyph" aria-hidden="true"><use href="#i-groups"/></svg></div>
                     <h2 class="onboarding-title">Группы и каналы</h2>
                     <p class="onboarding-desc">Создавай группы для общения или каналы для публикаций. Приглашай людей по ссылке.</p>
                 </div>
                 <!-- Step 4 -->
                 <div class="onboarding-step" data-step="4">
-                    <div class="onboarding-icon">🔔</div>
+                    <div class="onboarding-icon"><svg class="glyph" aria-hidden="true"><use href="#i-bell"/></svg></div>
                     <h2 class="onboarding-title">Включи уведомления</h2>
                     <p class="onboarding-desc">Не пропускай сообщения — разреши уведомления браузера чтобы получать их даже когда вкладка свёрнута.</p>
                     <button class="primary-btn" style="margin-top:12px;width:100%;" onclick="requestNotifPermission();onboardingNext()">Включить уведомления</button>
@@ -823,7 +868,7 @@
     </template>
 
     <script src="/socket.io/socket.io.js"></script>
-    <script src="script.js?v=glass1"></script>
+    <script src="script.js?v=signal1"></script>
     <script>
     // Инициализация пикера аватара для группы
     window.addEventListener('load', () => {
@@ -834,6 +879,7 @@
         const allEmoji = ['👥','💬','🎮','🎵','🏆','🔥','⭐','💡','','🎯','🚀','❤️','🎉','🌈','🏠','📚','🎨','🍕','⚽','🐶','🌺','💎','🎸','🎭','🤖','🦁','🐉','🌙','☀️','🌊','🏔️','🦋'];
         allEmoji.forEach(e => {
             const span = document.createElement('span');
+            interactiveRow(span);
             span.innerText = e;
             span.style.cssText = 'font-size:22px;cursor:pointer;text-align:center;padding:4px;border-radius:8px;';
             span.onmouseover = () => span.style.background = 'rgba(106,176,243,0.2)';
@@ -863,7 +909,7 @@
     <div class="modal-card narrow">
         <div class="modal-header">
             <h3>Новый канал</h3>
-            <button class="modal-close" onclick="closeModal('createChannelModal')">✕</button>
+            <button class="modal-close" aria-label="Закрыть" onclick="closeModal('createChannelModal')">✕</button>
         </div>
         <div class="modal-body">
             <div class="modal-avatar-row">
@@ -922,7 +968,7 @@
     <div class="modal-card narrow">
         <div class="modal-header">
             <h3>Статистика канала</h3>
-            <button class="modal-close" onclick="closeModal('channelStatsModal')">✕</button>
+            <button class="modal-close" aria-label="Закрыть" onclick="closeModal('channelStatsModal')">✕</button>
         </div>
         <div class="modal-body" id="channelStatsBody" style="display:flex; flex-direction:column; gap:12px;"></div>
     </div>
@@ -972,7 +1018,7 @@
     <div class="modal-card narrow">
         <div class="modal-header">
             <h3>Управление каналом</h3>
-            <button class="modal-close" onclick="closeChannelManage()">✕</button>
+            <button class="modal-close" aria-label="Закрыть" onclick="closeChannelManage()">✕</button>
         </div>
         <div class="modal-body" style="gap:16px; display:flex; flex-direction:column;">
             <div style="display:flex; align-items:center; gap:16px;">

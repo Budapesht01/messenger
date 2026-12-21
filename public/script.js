@@ -22,35 +22,70 @@ const authDiv = document.getElementById('auth');
 const chatDiv = document.getElementById('chat');
 const sidebar = document.getElementById('sidebar');
 
+// The single SVG symbol is reused on the sign-in screen, in settings and in empty chats.
+// Each curve is a section of the same twisted ribbon. No per-frame work.
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const lines = document.getElementById('signalLines');
+for (let i = 0; i <= 56; i++) {
+    const t = i / 56;
+    const curve = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    curve.setAttribute('d', `M-8 ${206 - 80*t}
+        C${135 - 30*t} ${210 + 192*t} ${116 + 142*t} ${-131 + 195*t} ${285 + 95*t} ${122 + 105*t}
+        S${578 - 44*t} ${-16 - 141*t} 708 ${143 + 72*t}`);
+    lines.append(curve);
+}
+
+function concealPasswords() {
+    authDiv.querySelectorAll('.reveal').forEach(button => {
+        button.previousElementSibling.type = 'password';
+        button.setAttribute('aria-pressed', 'false');
+    });
+}
+
+authDiv.querySelectorAll('.reveal').forEach(button => {
+    button.addEventListener('click', () => {
+        const input = button.previousElementSibling;
+        input.type = input.type === 'password' ? 'text' : 'password';
+        button.setAttribute('aria-pressed', String(input.type === 'text'));
+    });
+});
+
 // ========== Auth ==========
 function showError(msg) {
     const el = document.getElementById('authError');
     el.innerText = msg;
-    if (msg) { clearTimeout(el._t); el._t = setTimeout(() => el.innerText = '', 3000); }
 }
 
 // === Навигация по формам ===
 function showLoginForm() {
+    document.getElementById('authProgress').textContent = '01 / 01';
+    concealPasswords();
     document.getElementById('loginForm').style.display = '';
     document.getElementById('regStep1').style.display = 'none';
     document.getElementById('regStep2').style.display = 'none';
     document.getElementById('forgotStep1').style.display = 'none';
     document.getElementById('forgotStep2').style.display = 'none';
-    document.getElementById('authTitle').innerText = 'Добро пожаловать';
+    document.getElementById('authTitle').innerText = 'Вход в Mesht';
     showError('');
 }
 function showRegStep1() {
+    document.getElementById('authProgress').textContent = '01 / 02';
+    concealPasswords();
     document.getElementById('loginForm').style.display = 'none';
     document.getElementById('regStep1').style.display = '';
     document.getElementById('regStep2').style.display = 'none';
     document.getElementById('authTitle').innerText = 'Регистрация';
+    document.getElementById('regEmail').focus();
     showError('');
 }
 function showForgotStep1() {
+    document.getElementById('authProgress').textContent = '01 / 02';
+    concealPasswords();
     document.getElementById('loginForm').style.display = 'none';
     document.getElementById('forgotStep1').style.display = '';
     document.getElementById('forgotStep2').style.display = 'none';
     document.getElementById('authTitle').innerText = 'Сброс пароля';
+    document.getElementById('forgotEmail').focus();
     showError('');
 }
 
@@ -63,6 +98,8 @@ async function sendRegCode() {
     if (res.ok) {
         document.getElementById('regStep1').style.display = 'none';
         document.getElementById('regStep2').style.display = '';
+        document.getElementById('authProgress').textContent = '02 / 02';
+        document.getElementById('regCode').focus();
         showError('');
     } else showError(data.error);
 }
@@ -102,6 +139,8 @@ async function sendResetCode() {
     if (res.ok) {
         document.getElementById('forgotStep1').style.display = 'none';
         document.getElementById('forgotStep2').style.display = '';
+        document.getElementById('authProgress').textContent = '02 / 02';
+        document.getElementById('resetCode').focus();
         showError('');
     } else showError(data.error === 'Email not found' ? 'Email не найден' : data.error);
 }
@@ -170,6 +209,7 @@ function loginSuccess(token, user) {
     localStorage.setItem('token', token);
     localStorage.setItem('user', JSON.stringify(user));
     currentUser = user;
+    concealPasswords();
     authDiv.style.display = 'none';
     chatDiv.style.display = 'flex';
     initSocket(token);
@@ -195,6 +235,11 @@ function logout() {
     if (socket) socket.disconnect();
     authDiv.style.display = 'flex'; chatDiv.style.display = 'none';
     currentUser = null; currentChat = null; currentGroupId = null; currentChannelId = null;
+    closeChat();
+    document.getElementById('sidebarSearch').value = '';
+    clearPostImage();
+    document.getElementById('channelViewPanel').style.display = 'none';
+    document.getElementById('onboardingOverlay').style.display = 'none';
     closeChangePasswordModal();
     closeSettingsPanel();
     closeBurgerMenu();
@@ -339,7 +384,9 @@ function initSocket(token) {
             : currentChat === data.from;
         if (!isCurrent) return;
         const ind = document.getElementById('typingIndicator');
-        ind.innerHTML = `<span class="typing-dots"><span></span><span></span><span></span></span> ${data.from} печатает`;
+        const nickname = window._friendsCache?.find(friend => friend.username === data.from)?.displayName || data.from;
+        ind.innerHTML = '<span class="typing-dots"><span></span><span></span><span></span></span>';
+        ind.append(nickname + ' печатает');
         ind.classList.add('active');
         clearTimeout(typingTimeout);
         typingTimeout = setTimeout(() => { ind.innerHTML = ''; ind.classList.remove('active'); }, 2000);
@@ -486,22 +533,42 @@ function clearReply() {
     replyingTo = null;
     document.getElementById('replyBar').style.display = 'none';
 }
-document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && (currentChat || currentGroupId)) {
-        currentChat = null;
-        currentGroupId = null;
-        document.getElementById('noChatSelected').style.display = 'flex';
-        document.getElementById('inputArea').style.display = 'none';
-        document.querySelector('.chat-title').innerText = 'Выберите чат';
-        document.getElementById('chatMenuWrap').style.display = 'none';
-        document.getElementById('groupMenuWrap').style.display = 'none';
-        document.getElementById('messages').innerHTML = '';
-        document.getElementById('noChatSelected').style.display = 'flex';
-        document.getElementById('inputArea').style.display = 'none';
-        if (window.innerWidth <= 425) {
-            sidebar.classList.add('open');
-        }
+// Native buttons handle activation themselves. Keep interactive rows usable with a keyboard.
+function interactiveRow(el) {
+    el.tabIndex = 0;
+    el.setAttribute('role', 'button');
+}
+document.addEventListener('keydown', e => {
+    if (e.defaultPrevented) return;
+    if (e.target.matches('[role="button"]') && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault();
+        e.target.click();
+        return;
     }
+    if (e.key !== 'Escape') return;
+    if (document.getElementById('callOverlay').style.display === 'flex') return;
+    if (document.getElementById('onboardingOverlay').style.display === 'flex') return onboardingSkip();
+    if (document.getElementById('msgContextMenu')) return closeMsgMenu();
+    if (document.querySelector('#chatDropdown.open')) return closeChatMenu();
+    if (document.querySelector('#groupDropdown.open')) return closeGroupMenu();
+    if (document.querySelector('#channelDropdown.open')) return closeChannelMenu();
+    if (document.querySelector('#changePasswordModal.open')) {
+        closeChangePasswordModal();
+        return document.querySelector('#settingsPanel [onclick="showChangePasswordModal()"]').focus();
+    }
+    if (document.querySelector('.modal-overlay.open')) return;
+    if (document.querySelector('#settingsPanel.open')) return closeSettingsPanel();
+    if (document.getElementById('burgerDropdown').style.display === 'block') {
+        closeBurgerMenu();
+        return document.getElementById('burgerBtn').focus();
+    }
+    if (document.querySelector('.emoji-picker-panel.open')) {
+        document.querySelector('.emoji-picker-panel.open').classList.remove('open');
+        return;
+    }
+    if (editingMsgId || replyingTo) return;
+    if (currentChannelId) closeChannelProfile();
+    if (currentChat || currentGroupId || currentChannelId) closeChat();
 });
 
 document.addEventListener('visibilitychange', () => {
@@ -642,7 +709,7 @@ function addMessageToChat(msg) {
         const aid = 'va_' + Math.random().toString(36).substr(2,8);
         imageHtml = `
         <div class="voice-player" id="${aid}">
-            <button class="vp-play" onclick="vpToggle('${aid}')">
+            <button aria-label="Воспроизвести или приостановить запись" class="vp-play" onclick="vpToggle('${aid}')">
                 <svg viewBox="0 0 24 24" fill="currentColor" width="20" height="20"><path d="M8 5v14l11-7z"/></svg>
             </button>
             <div class="vp-body">
@@ -652,7 +719,7 @@ function addMessageToChat(msg) {
             <audio src="${escapeHtml(msg.audioUrl)}" preload="auto" data-duration="${msg.audioDuration || 0}" onloadedmetadata="vpMeta('${aid}',this)" ontimeupdate="vpUpdate('${aid}',this)" onended="vpEnded('${aid}')"></audio>
         </div>`;
     } else if (msg.imageUrl) {
-        imageHtml = `<img src="${escapeHtml(msg.imageUrl)}" class="msg-image" onclick="openImageModal('${escapeHtml(msg.imageUrl)}')" loading="lazy">`;
+        imageHtml = `<img src="${escapeHtml(msg.imageUrl)}" class="msg-image" alt="Фото" tabindex="0" role="button" onclick="openImageModal('${escapeHtml(msg.imageUrl)}')" loading="lazy">`;
     }
 
     // Text
@@ -721,6 +788,15 @@ function addMessageToChat(msg) {
 
     // Контекстное меню по правой кнопке мыши
     const bubble = div.querySelector('.message-bubble');
+    bubble.tabIndex = 0;
+    bubble.setAttribute('aria-keyshortcuts', 'Shift+F10');
+    bubble.addEventListener('keydown', e => {
+        if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+            e.preventDefault();
+            openMsgMenu(msg, div, isOwn, e);
+            document.querySelector('#msgContextMenu button')?.focus();
+        }
+    });
     bubble.addEventListener('contextmenu', (e) => {
         e.preventDefault();
         openMsgMenu(msg, div, isOwn, e);
@@ -772,7 +848,7 @@ function formatDateLabel(date) {
 
 function scrollToMessage(id) {
     const el = document.querySelector(`.message[data-id="${id}"]`);
-    if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.add('highlight'); setTimeout(() => el.classList.remove('highlight'), 1500); }
+    if (el) { el.scrollIntoView({ behavior: reducedMotion.matches ? 'instant' : 'smooth', block: 'center' }); el.classList.add('highlight'); setTimeout(() => el.classList.remove('highlight'), 1500); }
 }
 
 // ========== Контекстное меню сообщения (TG-стиль) ==========
@@ -814,7 +890,7 @@ function openMsgMenu(msg, msgDiv, isOwn, e) {
     if (top + menuH > window.innerHeight - 10) top = rect.top - menuH - 6;
     if (left < 8) left = 8;
     if (left + menuW > window.innerWidth - 8) left = window.innerWidth - menuW - 8;
-    menu.style.top = top + window.scrollY + 'px';
+    menu.style.top = Math.max(8, top) + window.scrollY + 'px';
     menu.style.left = left + 'px';
 
     // Анимация
@@ -1155,14 +1231,21 @@ function triggerChatOpenAnim() {
     setTimeout(() => main.classList.remove('chat-opening'), 300);
 }
 
+function setThreadHeader(avatar, canCall) {
+    document.getElementById('quickCall').hidden = !canCall;
+    document.getElementById('threadAvatar').innerHTML = renderAvatar(avatar, 38);
+}
+
 function switchChat(username) {
     saveDraft();
-    currentChat = username; currentGroupId = null;
+    currentChat = username; currentGroupId = null; currentChannelId = null;
     document.getElementById('noChatSelected').style.display = 'none';
     document.getElementById('inputArea').style.display = 'flex';
     const ch1 = document.getElementById('chatHeader'); if (ch1) ch1.style.display = '';
     const cvp1 = document.getElementById('channelViewPanel'); if (cvp1) cvp1.style.display = 'none';
     const friendData = window._friendsCache?.find(f => f.username === username);
+    const self = username === currentUser.username;
+    setThreadHeader(self ? currentUser.avatar : friendData?.avatar, !self);
     document.querySelector('.chat-title').innerText = friendData?.displayName || username;
     document.getElementById('groupInfoBtn').style.display = 'none';
     document.getElementById('chatMenuWrap').style.display = 'flex';
@@ -1223,7 +1306,9 @@ function formatLastSeen(dateStr) {
 
 async function switchGroupChat(groupId, groupName) {
     saveDraft();
-    currentGroupId = groupId; currentChat = null;
+    currentGroupId = groupId; currentChat = null; currentChannelId = null;
+    const groupAvatar = document.querySelector(`[data-chat-key="group_${groupId}"] .user-avatar`);
+    setThreadHeader(groupAvatar?.textContent || '👥', false);
     document.getElementById('noChatSelected').style.display = 'none';
     document.getElementById('inputArea').style.display = 'flex';
     const ch2 = document.getElementById('chatHeader'); if (ch2) ch2.style.display = '';
@@ -1296,11 +1381,17 @@ async function loadFriends() {
     }
     const container = document.getElementById('friendsList');
     container.innerHTML = '';
-    if (friends.length === 0) { container.innerHTML = '<div class="empty-hint">Найдите друзей во вкладке Поиск</div>'; return; }
+    document.getElementById('friendCount').textContent = String(friends.length).padStart(2, '0');
+    if (!friends.length) {
+        container.innerHTML = `<div class="empty-hint">Здесь появятся ваши диалоги
+            <button type="button" class="secondary-btn" onclick="findPeople()">Найти друзей</button>
+        </div>`;
+    }
     friends.forEach(friend => {
         const div = document.createElement('div');
         div.className = 'user-item';
         div.setAttribute('data-chat-key', 'dm_' + friend.username);
+        interactiveRow(div);
         div.onclick = () => switchChat(friend.username);
         const count = unreadCounts[friend.username] || 0;
 
@@ -1334,8 +1425,10 @@ async function loadFriends() {
                 ${lastMsgHtml}
             </div>
         `;
+        div.classList.toggle('active-chat', currentChat === friend.username);
         container.appendChild(div);
     });
+    onSidebarSearch(document.getElementById('sidebarSearch').value);
 }
 
 async function loadFriendRequests() {
@@ -1382,7 +1475,7 @@ async function loadFriendRequests() {
 
 function updateFriendStatus(username, online) {
     document.querySelectorAll('#friendsList .user-item').forEach(div => {
-        if (div.querySelector('.user-name')?.innerText === username) {
+        if (div.dataset.chatKey === 'dm_' + username) {
             const wrap = div.querySelector('.friend-avatar-wrap');
             const dot = div.querySelector('.friend-online-dot');
             if (online && !dot && wrap) wrap.insertAdjacentHTML('beforeend', '<span class="friend-online-dot"></span>');
@@ -1429,6 +1522,7 @@ document.getElementById('searchUserInput').addEventListener('input', async (e) =
                 : `<button class="friend-request-btn" data-send-fr="${escapeHtml(u.username)}" onclick="event.stopPropagation();sendFriendRequest('${escapeHtml(u.username)}')" style="font-size:12px;padding:4px 10px;">+ Добавить</button>`;
             const freshAvatar = window._userAvatarCache[u.username] || u.avatar || '😀';
             div.innerHTML = `${renderAvatar(freshAvatar,40)}<div class="user-item-info"><span class="user-item-name" style="color:${u.color}">${escapeHtml(u.displayName||u.username)}</span><span class="user-item-status">@${escapeHtml(u.username)} · ${u.online ? 'онлайн' : 'оффлайн'}</span></div>${btnHtml}`;
+            interactiveRow(div);
             div.onclick = () => openUserProfile(u.username);
             results.appendChild(div);
         });
@@ -1448,6 +1542,7 @@ document.getElementById('searchUserInput').addEventListener('input', async (e) =
             const div = document.createElement('div');
             div.className = 'user-item search-result-item';
             div.innerHTML = `<span style="font-size:22px;">${ch.avatar||'📢'}</span><div class="user-item-info"><span class="user-item-name">${escapeHtml(ch.name)}</span><span class="user-item-status">${ch.subscribers?.length||0} подписчиков</span></div>`;
+            interactiveRow(div);
             div.onclick = () => { document.querySelector('[data-tab="channels"]').click(); setTimeout(() => openChannel(ch), 100); };
             results.appendChild(div);
         });
@@ -1497,6 +1592,7 @@ async function loadGroups() {
         const div = document.createElement('div');
         div.className = 'group-item user-item';
         div.setAttribute('data-chat-key', 'group_' + group._id);
+        interactiveRow(div);
         div.onclick = () => switchGroupChat(group._id, group.name);
         div.innerHTML = `
             <span class="user-avatar">${escapeHtml(group.avatar || '👥')}</span>
@@ -1761,7 +1857,7 @@ async function loadProfile() {
             delete preview.dataset.photoUrl;
         }
     }
-    document.getElementById('colorInput').value = data.color || '#6ab0f3';
+    showNicknameColor(data.color || '#6ab0f3');
     const dn = document.getElementById('displayNameInput');
     if (dn) dn.value = data.displayName || '';
     const bio = document.getElementById('bioInput');
@@ -1854,7 +1950,7 @@ function initEmojiPicker() {
         btn.innerText = cat.icon;
         btn.onclick = () => {
             const section = bodyEl.querySelector(`[data-cat="${i}"]`);
-            if (section) section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            if (section) section.scrollIntoView({ behavior: reducedMotion.matches ? 'instant' : 'smooth', block: 'start' });
             document.querySelectorAll('.ep-cat-btn').forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
         };
@@ -1879,6 +1975,7 @@ function initEmojiPicker() {
             grid.className = 'ep-grid';
             cat.emojis.forEach(emoji => {
                 const span = document.createElement('span');
+                interactiveRow(span);
                 span.innerText = emoji;
                 span.onclick = () => {
                     input.value += emoji;
@@ -1916,6 +2013,7 @@ function initEmojiPicker() {
                     grid.innerHTML = '';
                     recentEmojis.forEach(emoji => {
                         const span = document.createElement('span');
+                        interactiveRow(span);
                         span.innerText = emoji;
                         span.onclick = () => { input.value += emoji; input.focus(); addRecentEmoji(emoji); };
                         grid.appendChild(span);
@@ -1924,7 +2022,7 @@ function initEmojiPicker() {
                     firstSection.innerHTML = '';
                     const label = document.createElement('div'); label.className = 'ep-section-label'; label.innerText = emojiCategories[0].name;
                     const grid2 = document.createElement('div'); grid2.className = 'ep-grid';
-                    recentEmojis.forEach(emoji => { const span = document.createElement('span'); span.innerText = emoji; span.onclick = () => { input.value += emoji; input.focus(); addRecentEmoji(emoji); }; grid2.appendChild(span); });
+                    recentEmojis.forEach(emoji => { const span = document.createElement('span'); interactiveRow(span); span.innerText = emoji; span.onclick = () => { input.value += emoji; input.focus(); addRecentEmoji(emoji); }; grid2.appendChild(span); });
                     firstSection.appendChild(label); firstSection.appendChild(grid2);
                 }
             }
@@ -1956,7 +2054,7 @@ function initAvatarPicker() {
         btn.onclick = () => {
             document.querySelectorAll('#avEpCats .ep-cat-btn').forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
-            avBody.querySelector(`[data-acat="${i}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            avBody.querySelector(`[data-acat="${i}"]`)?.scrollIntoView({ behavior: reducedMotion.matches ? 'instant' : 'smooth', block: 'start' });
         };
         avCats.appendChild(btn);
     });
@@ -1993,17 +2091,6 @@ function initAvatarPicker() {
     document.addEventListener('click', (e) => {
         if (!panel.contains(e.target) && e.target !== pickerBtn) panel.style.display = 'none';
     });
-
-    // Color picker
-    const colorInput = document.getElementById('colorInput');
-    const colorPreview = document.getElementById('colorPreview');
-    const colorHex = document.getElementById('colorHex');
-    function updateColor(hex) { colorPreview.style.background = hex; colorHex.innerText = hex; colorInput.value = hex; document.querySelectorAll('.color-preset').forEach(p => p.classList.toggle('active', p.dataset.color === hex)); }
-    updateColor(colorInput.value || '#6ab0f3');
-    colorPreview.addEventListener('click', () => colorInput.click());
-    colorHex.addEventListener('click', () => colorInput.click());
-    colorInput.addEventListener('input', () => updateColor(colorInput.value));
-    document.querySelectorAll('.color-preset').forEach(p => p.addEventListener('click', () => updateColor(p.dataset.color)));
 
     // Photo upload - open file dialog via JS, no label wrapper
     const photoBtn = document.getElementById('uploadPhotoBtn');
@@ -2177,6 +2264,7 @@ document.getElementById('messageInput').addEventListener('input', () => {
 document.querySelectorAll('.tab-btn').forEach(btn => {
     btn.addEventListener('click', () => {
         const tabId = btn.dataset.tab;
+        updateSection(tabId);
         document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
@@ -2202,10 +2290,30 @@ function showToast(text, isError = false) {
     document.body.appendChild(t);
     setTimeout(() => t.remove(), 2500);
 }
-document.getElementById('saveProfileBtn').addEventListener('click', () => {
-    const preview = document.getElementById('avatarPreview');
-    const avatar = preview.dataset.photoUrl || preview.innerText || preview.textContent;
-    updateProfile(avatar, document.getElementById('colorInput').value);
+// Only the colour is edited in settings. Profile fields have their own editor.
+const colorInput = document.getElementById('colorInput');
+function showNicknameColor(value) {
+    colorInput.value = value;
+    document.querySelector('#settingsPanel .color-preview').style.background = value;
+    document.querySelector('#settingsPanel .color-hex').textContent = value;
+    document.querySelectorAll('#settingsPanel .color-preset').forEach(swatch => {
+        const active = swatch.dataset.color === value;
+        swatch.classList.toggle('active', active);
+        swatch.setAttribute('aria-pressed', String(active));
+    });
+}
+colorInput.addEventListener('input', () => showNicknameColor(colorInput.value));
+document.querySelectorAll('#settingsPanel .color-preset').forEach(swatch => {
+    interactiveRow(swatch);
+    swatch.setAttribute('aria-label', 'Цвет ' + swatch.dataset.color);
+    swatch.onclick = () => showNicknameColor(swatch.dataset.color);
+});
+document.getElementById('saveProfileBtn').addEventListener('click', async () => {
+    const color = colorInput.value;
+    const response = await apiFetch('/api/me/update', { method: 'POST', body: JSON.stringify({ color }) });
+    if (!response?.ok) return showToast('Не удалось сохранить цвет', true);
+    if (currentUser) currentUser.color = color;
+    showToast('Цвет ника сохранён');
 });
 
 // ========== Загрузка файла ==========
@@ -2217,7 +2325,7 @@ document.getElementById('imageUploadInput').addEventListener('change', (e) => {
 // ========== Старт ==========
 // ========== ТЕМЫ ==========
 const themes = [
-    { id: 'dark',   name: 'Полночь',  sidebar: '#13131a', main: '#0d0d12',  own: '#1a2f5e',  other: '#1a1a24' },
+    { id: 'dark',   name: 'Полночь',  sidebar: '#151516', main: '#101011',  own: '#4a291f',  other: '#232325' },
     { id: 'light',  name: 'Светлая',  sidebar: '#ffffff', main: '#eef1f8',  own: '#ccdeff',  other: '#ffffff' },
     { id: 'aurora', name: 'Аврора',   sidebar: '#0f1020', main: '#0a0c18',  own: '#1e1060',  other: '#151726' },
     { id: 'ember',  name: 'Ember',    sidebar: '#18100a', main: '#100a04',  own: '#3d1f05',  other: '#1c120a' },
@@ -2225,7 +2333,7 @@ const themes = [
     { id: 'rose',   name: 'Розовая',  sidebar: '#1a0e18', main: '#110810',  own: '#3d1030',  other: '#1e1020' },
 ];
 
-const themeColors = { dark: '#0d0d12', light: '#eef1f8', aurora: '#0a0c18', ember: '#100a04', forest: '#050e08', rose: '#110810' };
+const themeColors = { dark: '#101011', light: '#eef1f8', aurora: '#0a0c18', ember: '#100a04', forest: '#050e08', rose: '#110810' };
 
 function applyTheme(themeId) {
     document.documentElement.setAttribute('data-theme', themeId);
@@ -2234,25 +2342,26 @@ function applyTheme(themeId) {
     if (meta) meta.setAttribute('content', themeColors[themeId] || '#0d0d12');
     document.querySelectorAll('.theme-card').forEach(card => {
         card.classList.toggle('active', card.dataset.theme === themeId);
+        card.setAttribute('aria-pressed', String(card.dataset.theme === themeId));
     });
 }
 
 function initThemePanel() {
-    if (window.innerWidth <= 768) sidebar.classList.add('open');
     const grids = [document.getElementById('themeGrid'), document.getElementById('themeGrid2')].filter(Boolean);
     if (!grids.length) return;
     const currentTheme = localStorage.getItem('theme') || 'dark';
-    const accents = { dark: '#6c8fff', light: '#3b72e8', aurora: '#a78bfa', ember: '#f59e0b', forest: '#34d399', rose: '#f472b6' };
+    const accents = { dark: '#ff6842', light: '#3b72e8', aurora: '#a78bfa', ember: '#f59e0b', forest: '#34d399', rose: '#f472b6' };
     grids.forEach(grid => {
         grid.innerHTML = '';
         themes.forEach(t => {
-            const card = document.createElement('div');
+            const card = document.createElement('button');
+            card.setAttribute('aria-pressed', String(t.id === currentTheme));
             card.className = 'theme-card' + (t.id === currentTheme ? ' active' : '');
             card.dataset.theme = t.id;
             card.onclick = () => applyTheme(t.id);
             const accent = accents[t.id] || '#6c8fff';
             card.innerHTML = `
-                <div class="theme-preview" style="border-color:${t.id === currentTheme ? accent : 'transparent'}">
+                <div class="theme-preview">
                     <div class="theme-preview-sidebar" style="background:${t.sidebar}">
                         <div style="width:70%;height:5px;border-radius:3px;background:${accent};opacity:0.7;margin:4px auto 2px;"></div>
                         <div style="width:55%;height:3px;border-radius:2px;background:rgba(255,255,255,0.1);margin:2px auto;"></div>
@@ -2263,7 +2372,7 @@ function initThemePanel() {
                         <div class="theme-preview-msg own" style="background:${accent};opacity:0.85;"></div>
                     </div>
                 </div>
-                <div class="theme-name" style="color:${t.id === currentTheme ? accent : ''}">${t.name}</div>
+                <div class="theme-name">${t.name}</div>
             `;
             grid.appendChild(card);
         });
@@ -2271,28 +2380,11 @@ function initThemePanel() {
 }
 
 window.onload = () => {
-    // Убираем splash screen
-const splash = document.getElementById('splashScreen');
-if (splash) {
-    // Запускаем анимацию входа
-    requestAnimationFrame(() => {
-        const logo = document.getElementById('splashLogo');
-        const title = document.getElementById('splashTitle');
-        const sub = document.getElementById('splashSub');
-        if (logo) { logo.style.opacity = '1'; logo.style.transform = 'scale(1) translateY(0)'; }
-        if (title) { title.style.opacity = '1'; title.style.transform = 'translateY(0)'; }
-        if (sub) { sub.style.opacity = '1'; sub.style.transform = 'translateY(0)'; }
-        document.getElementById('splashDots').style.opacity = '1';
-    });
-    // Убираем через 1.8 сек
-    setTimeout(() => {
-        splash.style.opacity = '0';
-        setTimeout(() => splash.remove(), 500);
-    }, 1800);
-}
+    document.getElementById('splashScreen')?.remove();
     // Применяем сохранённую тему
     const savedTheme = localStorage.getItem('theme') || 'dark';
     document.documentElement.setAttribute('data-theme', savedTheme);
+    document.getElementById('themeColorMeta').content = themeColors[savedTheme] || themeColors.dark;
 
     const token = localStorage.getItem('token');
     const savedUser = localStorage.getItem('user');
@@ -2377,13 +2469,28 @@ function stopCallTimer() {
 }
 
 function showCallOverlay(username, avatar, status, showAccept) {
-    document.getElementById('callAvatar').innerText = avatar || '😀';
-    document.getElementById('callUsername').innerText = username;
+    const portrait = document.getElementById('callAvatar');
+    const friend = window._friendsCache?.find(person => person.username === username);
+    const picture = friend?.avatar || avatar;
+    if (isImgAvatar(picture)) {
+        const image = new Image(80, 80);
+        image.alt = '';
+        image.src = picture;
+        portrait.replaceChildren(image);
+    } else {
+        portrait.textContent = picture || '😀';
+    }
+    const mute = document.getElementById('callMuteBtn');
+    document.getElementById('callMuteLabel').textContent = 'Микрофон';
+    mute.classList.remove('muted');
+    mute.setAttribute('aria-label', 'Выключить микрофон');
+    document.getElementById('callUsername').innerText = friend?.displayName || username;
     document.getElementById('callStatus').innerText = status;
     document.getElementById('callAcceptBtn').style.display = showAccept ? 'flex' : 'none';
     document.getElementById('callMuteBtn').style.display = 'none';
     document.getElementById('callTimer').style.display = 'none';
     document.getElementById('callOverlay').style.display = 'flex';
+    document.getElementById(showAccept ? 'callAcceptBtn' : 'callEndBtn').focus();
 }
 
 function hideCallOverlay() {
@@ -2422,6 +2529,7 @@ async function startCall(username) {
 
 async function acceptCall() {
     document.getElementById('callAcceptBtn').style.display = 'none';
+    document.getElementById('callEndBtn').focus();
     document.getElementById('callAcceptLabel').style.display = 'none';
     document.getElementById('callMuteLabel').style.display = 'none';
     document.getElementById('callStatus').innerText = 'Соединение...';
@@ -2469,6 +2577,7 @@ function toggleMute() {
     isMuted = !isMuted;
     localStream.getAudioTracks().forEach(t => t.enabled = !isMuted);
     document.getElementById('callMuteBtn').classList.toggle('muted', isMuted);
+    document.getElementById('callMuteBtn').setAttribute('aria-label', isMuted ? 'Включить микрофон' : 'Выключить микрофон');
     document.getElementById('callMuteLabel').innerText = isMuted ? 'Без звука' : 'Микрофон';
 }
 
@@ -2762,7 +2871,7 @@ async function startVoiceRecord() {
             });
             requestAnimationFrame(animateWaves);
         }
-        animateWaves();
+        if (!reducedMotion.matches) animateWaves();
 
         voiceRecorder = new MediaRecorder(stream);
         voiceRecorder.ondataavailable = e => voiceChunks.push(e.data);
@@ -2889,7 +2998,7 @@ function updateFriendPreview(username, msg) {
     if (!el) {
         el = document.createElement('div');
         el.className = 'friend-last-msg';
-        item.querySelector('.user-info-text')?.appendChild(el);
+        item.querySelector('.friend-info')?.appendChild(el);
     }
     const isReadLive = isOwn && msg.readBy && msg.readBy.includes(username);
     const checkLive = isOwn ? `<span style="font-size:10px;color:${isReadLive ? 'var(--accent)' : 'var(--text-secondary)'};">${isReadLive ? '✓✓' : '✓'}</span>` : '';
@@ -2900,6 +3009,7 @@ function updateFriendPreview(username, msg) {
 function toggleBurgerMenu() {
     const d = document.getElementById('burgerDropdown');
     d.style.display = d.style.display === 'none' ? 'block' : 'none';
+    document.getElementById('burgerBtn').setAttribute('aria-expanded', String(d.style.display === 'block'));
     if (d.style.display === 'block') {
         if (currentUser) {
             const burgerAv = document.getElementById('burgerAvatar');
@@ -2917,6 +3027,7 @@ function toggleBurgerMenu() {
     }
 }
 function closeBurgerMenu() {
+    document.getElementById('burgerBtn').setAttribute('aria-expanded', 'false');
     document.getElementById('burgerDropdown').style.display = 'none';
     document.removeEventListener('click', closeBurgerOnOutside);
 }
@@ -2926,14 +3037,16 @@ function closeBurgerOnOutside(e) {
     if (!d.contains(e.target) && !b.contains(e.target)) closeBurgerMenu();
 }
 function onSidebarSearch(val) {
-    // Фильтрует по друзьям и группам
-    const v = val.toLowerCase();
-    document.querySelectorAll('#friendsList .user-item').forEach(el => {
-        el.style.display = el.dataset.chatKey?.toLowerCase().includes(v) || el.innerText.toLowerCase().includes(v) ? '' : 'none';
+    const query = val.trim().toLowerCase();
+    const rows = document.querySelectorAll('#friendsList .user-item');
+    let matches = 0;
+    rows.forEach(row => {
+        const name = row.querySelector('.user-name').textContent;
+        const match = (row.dataset.chatKey.slice(3) + ' ' + name).toLowerCase().includes(query);
+        row.hidden = !match;
+        if (match) matches++;
     });
-    document.querySelectorAll('#groupsList .user-item').forEach(el => {
-        el.style.display = el.innerText.toLowerCase().includes(v) ? '' : 'none';
-    });
+    document.getElementById('noMatches').hidden = !rows.length || matches > 0;
 }
 
 // ===== Избранное (сообщения самому себе) =====
@@ -2948,6 +3061,7 @@ function closeChat() {
     currentGroupId = null;
     // Also close channel if open
     if (currentChannelId) {
+        clearPostImage();
         currentChannelId = null;
         currentChannelOwner = null;
         const panel = document.getElementById('channelViewPanel');
@@ -2975,7 +3089,19 @@ function closeChat() {
     }
 }
 
+function findPeople() {
+    document.querySelector('[data-tab="search"]').click();
+    document.getElementById('searchUserInput').focus();
+}
+function updateSection(tabId) {
+    const labels = { friends: 'Чаты', groups: 'Группы', search: 'Поиск', channels: 'Каналы', requests: 'Запросы' };
+    document.querySelector('.sidebar-title').textContent = labels[tabId] || 'Чаты';
+    document.querySelectorAll('.tab-btn').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.tab === tabId)));
+}
+updateSection('friends');
+
 function switchToTab(tabId) {
+    updateSection(tabId);
     document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
     document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
     // Hide channel view when switching away
@@ -2997,10 +3123,17 @@ function switchToTab(tabId) {
     if (tabId === 'friends') loadFriends();
 }
 
+let settingsOpener;
 function openSettingsPanel() {
+    settingsOpener = document.activeElement.closest('#burgerDropdown')
+        ? document.getElementById('burgerBtn') : document.activeElement;
+    chatDiv.inert = true;
     const panel = document.getElementById('settingsPanel');
     panel.style.display = 'block';
-    setTimeout(() => panel.classList.add('open'), 10);
+    requestAnimationFrame(() => {
+        panel.classList.add('open');
+        panel.querySelector('.settings-back-btn').focus();
+    });
     if (currentUser) {
         const settingsAv = document.getElementById('settingsAvatar');
         if (settingsAv) {
@@ -3010,14 +3143,17 @@ function openSettingsPanel() {
                 settingsAv.textContent = currentUser.avatar || '😀';
             }
         }
-        document.getElementById('settingsUsername').textContent = currentUser.username;
+        document.getElementById('settingsUsername').textContent = currentUser.displayName || currentUser.username;
     }
     initThemePanel();
 }
 function closeSettingsPanel() {
+    chatDiv.inert = false;
+    settingsOpener?.focus();
+    settingsOpener = null;
     const panel = document.getElementById('settingsPanel');
     panel.classList.remove('open');
-    setTimeout(() => panel.style.display = 'none', 250);
+    setTimeout(() => { if (!panel.classList.contains('open')) panel.style.display = 'none'; }, 200);
 }
 
 // ========== CHANNELS ==========
@@ -3055,6 +3191,7 @@ async function loadChannels() {
                 <span class="channel-subs">${ch.subscribers.length} подп.</span>
             </div>`;
         div.dataset.id = ch._id;
+        interactiveRow(div);
         div.onclick = () => openChannel(ch);
         list.appendChild(div);
     });
@@ -3089,8 +3226,19 @@ async function createChannel() {
     }
 }
 
+function channelAudience(count) {
+    const forms = { one: 'подписчик', few: 'подписчика', many: 'подписчиков' };
+    return count + ' ' + forms[new Intl.PluralRules('ru').select(count)];
+}
+
 async function openChannel(ch) {
+    if (currentChannelId !== ch._id) {
+        saveDraft();
+        clearPostImage();
+    }
     currentChannelId = ch._id;
+    currentChat = null;
+    currentGroupId = null;
     currentChannelOwner = ch.owner;
 
     // Mark active
@@ -3104,7 +3252,7 @@ async function openChannel(ch) {
 
     document.getElementById('channelViewAvatar').textContent = ch.avatar || '📢';
     document.getElementById('channelViewName').textContent = ch.name;
-    document.getElementById('channelViewSubs').textContent = ch.subscribers.length + ' подписчиков';
+    document.getElementById('channelViewSubs').textContent = channelAudience(ch.subscribers.length);
 
     const isOwner = currentUser && ch.owner === currentUser.username;
     const isSubbed = currentUser && ch.subscribers.includes(currentUser.username);
@@ -3187,6 +3335,7 @@ function initPostEmojiPicker() {
         grid.innerHTML = '';
         emojis.forEach(e => {
             const span = document.createElement('span');
+            interactiveRow(span);
             span.innerText = e;
             span.addEventListener('click', () => {
                 const pos = input.selectionStart || input.value.length;
@@ -3197,7 +3346,7 @@ function initPostEmojiPicker() {
             grid.appendChild(span);
         });
     }
-    renderPostGrid(emojiCategories[0].emojis);
+    renderPostGrid(emojiCategories[0].emojis.length ? emojiCategories[0].emojis : emojiCategories[1].emojis);
     toggleBtn.addEventListener('click', (ev) => { ev.stopPropagation(); panel.classList.toggle('open'); });
     document.addEventListener('click', (ev) => { if (!panel.contains(ev.target) && ev.target !== toggleBtn) panel.classList.remove('open'); });
 }
@@ -3256,7 +3405,7 @@ function renderPost(post, container) {
             <div class="post-right">
                 <div class="post-bubble">
                     <div class="post-channel-name">${escapeHtml(chanName)}</div>
-                    ${post.imageUrl ? `<img src="${post.imageUrl}" class="post-bubble-image" onclick="openImageModal('${post.imageUrl}')">` : ''}
+                    ${post.imageUrl ? `<img src="${post.imageUrl}" class="post-bubble-image" alt="Фото" tabindex="0" role="button" onclick="openImageModal('${post.imageUrl}')">` : ''}
                     ${post.text ? `<div class="post-bubble-text">${escapeHtml(post.text)}</div>` : ''}
                     <div class="post-bubble-footer">
                         ${reactionsHtml ? `<div class="post-reactions">${reactionsHtml}</div>` : ''}
@@ -3424,7 +3573,7 @@ async function toggleSubscribe() {
     const btn = document.getElementById('channelSubBtn');
     btn.textContent = data.subscribed ? 'Отписаться' : 'Подписаться';
     btn.className = data.subscribed ? 'secondary-btn' : 'primary-btn';
-    document.getElementById('channelViewSubs').textContent = data.count + ' подписчиков';
+    document.getElementById('channelViewSubs').textContent = channelAudience(data.count);
     loadChannels();
 }
 
@@ -3457,9 +3606,7 @@ async function submitPost() {
     });
     if (res.ok) {
         document.getElementById('postTextInput').value = '';
-        document.getElementById('postImageInput').value = '';
-        document.getElementById('postImagePreview').style.display = 'none';
-        document.getElementById('postImageName').textContent = '';
+        clearPostImage();
         // НЕ скрываем postEditor — он всегда виден для владельца
         await loadChannelPosts();
     }
@@ -3606,12 +3753,21 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 });
 
+function clearPostImage() {
+    document.getElementById('postImageInput').value = '';
+    document.getElementById('postImageName').textContent = '';
+    document.getElementById('postImagePreview').removeAttribute('src');
+    document.querySelector('.post-attachment').hidden = true;
+}
+
 function previewPostImage(input) {
     const file = input.files[0];
     if (!file) return;
     document.getElementById('postImageName').textContent = file.name;
     const reader = new FileReader();
     reader.onload = e => {
+        if (input.files[0] !== file) return;
+        document.querySelector('.post-attachment').hidden = false;
         const img = document.getElementById('postImagePreview');
         img.src = e.target.result;
         img.style.display = 'block';
@@ -3979,17 +4135,6 @@ async function setChannelAvatar(emoji) {
     }
 }
 
-document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && currentChannelId) {
-        closeChannelProfile();
-        currentChannelId = null; currentChannelOwner = null;
-        document.getElementById('channelViewPanel').style.display = 'none';
-        document.getElementById('channelView').style.display = 'none';
-        document.getElementById('noChatSelected').style.display = 'flex';
-        document.getElementById('backBtn').style.display = 'none';
-    }
-});
-
 // ========== Group Settings ==========
 const GS_EMOJIS = ['👥','🔥','💬','🎮','🎵','📚','🏆','⚡','🌟','💎','🚀','🎯','🌈','🦁','🐯','🦊','🐺','🦅','🐉','🌊','🎭','🎪','🎸','🎤','🏀','⚽','🎲','🃏','🌙','☀️','💡','🔮','🛡️','⚔️','🎓','🏛️','🌺','🍀','💰','🎁'];
 
@@ -4159,6 +4304,7 @@ function showToast(text) {
     if (!toast) {
         toast = document.createElement('div');
         toast.id = 'appToast';
+        toast.setAttribute('role', 'status');
         toast.style.cssText = 'position:fixed;bottom:80px;left:50%;transform:translateX(-50%) translateY(20px);background:#1e1e2e;border:1px solid rgba(255,255,255,0.12);color:#e8e8e8;padding:10px 18px;border-radius:12px;font-size:13px;z-index:9990;opacity:0;transition:all 0.25s ease;pointer-events:none;max-width:320px;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,0.4);';
         document.body.appendChild(toast);
     }
@@ -4201,11 +4347,12 @@ let _onboardStep = 1;
 const _onboardTotal = 4;
 
 function showOnboarding() {
-    if (!currentUser || localStorage.getItem('onboardingDone')) return;
+    if (!currentUser || currentChat || currentGroupId || currentChannelId || localStorage.getItem('onboardingDone')) return;
     _onboardStep = 1;
     const overlay = document.getElementById('onboardingOverlay');
     if (!overlay) return;
     overlay.style.display = 'flex';
+    overlay.querySelector('.secondary-btn').focus();
     const card = document.getElementById('onboardingCard');
     requestAnimationFrame(() => requestAnimationFrame(() => { card.style.opacity = '1'; card.style.transform = 'scale(1) translateY(0)'; }));
     _renderOnboardDots();
@@ -4281,16 +4428,15 @@ window.loginSuccess = function(token, user) {
     }, 500);
 };
 
-// Mouse wheel horizontal scroll on tabs
-document.addEventListener('DOMContentLoaded', () => {
-    const tabs = document.querySelector('.tabs');
-    if (!tabs) return;
-    tabs.addEventListener('wheel', (e) => {
-        if (e.deltaY !== 0) {
-            e.preventDefault();
-            tabs.scrollLeft += e.deltaY * 0.8;
-        }
-    }, { passive: false });
+// Keep the list and the active conversation reachable across orientation changes.
+const compactLayout = window.matchMedia('(max-width: 768px)');
+compactLayout.addEventListener('change', ({ matches }) => {
+    const active = currentChat || currentGroupId || currentChannelId;
+    sidebar.classList.toggle('open', matches && !active);
+    document.getElementById('noChatSelected').style.display = matches || active ? 'none' : 'flex';
+    document.getElementById('backBtn').style.display = matches && active ? 'flex' : 'none';
+    document.getElementById('channelBackBtn').style.display = matches && currentChannelId ? 'flex' : 'none';
+    if (!matches) document.querySelector('.main').style.height = '';
 });
 
 // ========== User Profile Modal ==========

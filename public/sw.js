@@ -1,9 +1,14 @@
-const CACHE = 'mesht-v3-account';
+const CACHE = 'mesht-v4-signal';
 const ASSETS = [
   '/',
   '/index.html',
-  '/style.css',
-  '/script.js',
+  '/style.css?v=signal1',
+  '/signal.css?v=signal1',
+  '/script.js?v=signal1',
+  '/mesht.svg',
+  '/wordmark.svg',
+  '/fonts/manrope-cyrillic-wght-normal.woff2',
+  '/fonts/manrope-latin-wght-normal.woff2',
   '/logo.png',
   '/socket.io/socket.io.js'
 ];
