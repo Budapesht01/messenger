@@ -1,10 +1,15 @@
-const CACHE = 'mesht-v4-signal';
+const CACHE = 'mesht-v6-astra-paper';
 const ASSETS = [
   '/',
   '/index.html',
   '/style.css?v=signal1',
   '/signal.css?v=signal1',
-  '/script.js?v=signal1',
+  '/script.js?v=paper1',
+  '/paper-themes.js?v=paper1',
+  '/paper-picker.css?v=paper1',
+  '/astra-paper.css?v=paper2',
+  '/manifest.json',
+  ...['paper','manuscript','archive','cyanotype','binding'].map(edition => '/plates/' + edition + '.svg'),
   '/mesht.svg',
   '/wordmark.svg',
   '/fonts/manrope-cyrillic-wght-normal.woff2',
@@ -29,23 +34,24 @@ self.addEventListener('activate', e => {
   );
 });
 
-// Fetch — отдаём из кеша, API всегда через сеть
+// Cache only known, public static resources. API, uploads, polling and private URLs never enter the cache.
+const PUBLIC_PATHS = new Set(ASSETS.map(path => path.split('?')[0]));
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
-
-  // API и socket — всегда сеть
-  if (url.origin !== self.location.origin || e.request.method !== 'GET' || url.pathname === '/healthz' || url.pathname.startsWith('/api/') || url.pathname.startsWith('/socket.io/') || url.pathname.startsWith('/uploads/')) {
-    return;
-  }
-
-  // Статика — сначала сеть, при ошибке кеш
-  e.respondWith(
-    fetch(e.request)
-      .then(res => {
-        const clone = res.clone();
-        caches.open(CACHE).then(c => c.put(e.request, clone));
-        return res;
-      })
-      .catch(() => caches.match(e.request))
-  );
+  if (e.request.method !== 'GET' || url.origin !== self.location.origin || !PUBLIC_PATHS.has(url.pathname)) return;
+  e.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    try {
+      const res = await fetch(e.request);
+      if (res.ok && !res.redirected && !url.searchParams.has('token')) {
+        // Precache names are canonical. Never persist arbitrary URL parameters.
+        if (ASSETS.includes(url.pathname + url.search)) await cache.put(e.request, res.clone()).catch(() => {});
+      }
+      return res;
+    } catch (error) {
+      const cached = await cache.match(e.request) || (e.request.mode === 'navigate' && await cache.match('/index.html'));
+      if (!cached) throw error;
+      return cached;
+    }
+  })());
 });

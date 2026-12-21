@@ -2324,68 +2324,56 @@ document.getElementById('imageUploadInput').addEventListener('change', (e) => {
 
 // ========== Старт ==========
 // ========== ТЕМЫ ==========
-const themes = [
-    { id: 'dark',   name: 'Полночь',  sidebar: '#151516', main: '#101011',  own: '#4a291f',  other: '#232325' },
-    { id: 'light',  name: 'Светлая',  sidebar: '#ffffff', main: '#eef1f8',  own: '#ccdeff',  other: '#ffffff' },
-    { id: 'aurora', name: 'Аврора',   sidebar: '#0f1020', main: '#0a0c18',  own: '#1e1060',  other: '#151726' },
-    { id: 'ember',  name: 'Ember',    sidebar: '#18100a', main: '#100a04',  own: '#3d1f05',  other: '#1c120a' },
-    { id: 'forest', name: 'Лес',      sidebar: '#091410', main: '#050e08',  own: '#0d3320',  other: '#0d1a14' },
-    { id: 'rose',   name: 'Розовая',  sidebar: '#1a0e18', main: '#110810',  own: '#3d1030',  other: '#1e1020' },
-];
-
-const themeColors = { dark: '#101011', light: '#eef1f8', aurora: '#0a0c18', ember: '#100a04', forest: '#050e08', rose: '#110810' };
-
-function applyTheme(themeId) {
-    document.documentElement.setAttribute('data-theme', themeId);
-    localStorage.setItem('theme', themeId);
-    const meta = document.getElementById('themeColorMeta');
-    if (meta) meta.setAttribute('content', themeColors[themeId] || '#0d0d12');
-    document.querySelectorAll('.theme-card').forEach(card => {
-        card.classList.toggle('active', card.dataset.theme === themeId);
-        card.setAttribute('aria-pressed', String(card.dataset.theme === themeId));
-    });
-}
-
 function initThemePanel() {
-    const grids = [document.getElementById('themeGrid'), document.getElementById('themeGrid2')].filter(Boolean);
-    if (!grids.length) return;
-    const currentTheme = localStorage.getItem('theme') || 'dark';
-    const accents = { dark: '#ff6842', light: '#3b72e8', aurora: '#a78bfa', ember: '#f59e0b', forest: '#34d399', rose: '#f472b6' };
-    grids.forEach(grid => {
-        grid.innerHTML = '';
-        themes.forEach(t => {
+    const {themes, select} = window.MeshtThemes;
+    const english = currentLang === 'en';
+    for (const id of ['themeGrid', 'themeGrid2']) {
+        const grid = document.getElementById(id);
+        if (!grid) continue;
+        // Both views retain their keyboard focus, expanded group and selection on re-entry.
+        if (grid.dataset.lang === currentLang) continue;
+        const previous = grid.querySelector('details');
+        const active = document.documentElement.dataset.theme;
+        const earlier = document.createElement('details');
+        earlier.className = 'theme-legacy';
+        earlier.open = previous ? previous.open : themes.some(theme => theme.id === active && !theme.collection);
+        const summary = document.createElement('summary');
+        summary.textContent = english ? 'Earlier themes · 6' : 'Прежние темы · 6';
+        const shelf = document.createElement('div');
+        shelf.className = 'theme-legacy-grid';
+        earlier.append(summary, shelf);
+        const all = document.createDocumentFragment();
+        for (const theme of themes) {
             const card = document.createElement('button');
-            card.setAttribute('aria-pressed', String(t.id === currentTheme));
-            card.className = 'theme-card' + (t.id === currentTheme ? ' active' : '');
-            card.dataset.theme = t.id;
-            card.onclick = () => applyTheme(t.id);
-            const accent = accents[t.id] || '#6c8fff';
-            card.innerHTML = `
-                <div class="theme-preview">
-                    <div class="theme-preview-sidebar" style="background:${t.sidebar}">
-                        <div style="width:70%;height:5px;border-radius:3px;background:${accent};opacity:0.7;margin:4px auto 2px;"></div>
-                        <div style="width:55%;height:3px;border-radius:2px;background:rgba(255,255,255,0.1);margin:2px auto;"></div>
-                        <div style="width:65%;height:3px;border-radius:2px;background:rgba(255,255,255,0.1);margin:2px auto;"></div>
-                    </div>
-                    <div class="theme-preview-main" style="background:${t.main}">
-                        <div class="theme-preview-msg other" style="background:${t.other};border:1px solid rgba(255,255,255,0.06);"></div>
-                        <div class="theme-preview-msg own" style="background:${accent};opacity:0.85;"></div>
-                    </div>
-                </div>
-                <div class="theme-name">${t.name}</div>
-            `;
-            grid.appendChild(card);
-        });
-    });
+            card.type = 'button';
+            if (theme.collection) {
+                card.dataset.edition = theme.id;
+                card.style.setProperty('--sample-plate', `url('/plates/${theme.id}.svg')`);
+            }
+            card.dataset.theme = card.dataset.themeId = theme.id;
+            card.className = 'theme-card' + (theme.id === active ? ' active' : '');
+            card.setAttribute('aria-pressed', String(theme.id === active));
+            card.addEventListener('click', () => select(theme.id));
+            for (const prop of ['side','page','ink']) card.style.setProperty('--sample-' + prop, theme[prop]);
+            const preview = document.createElement('span');
+            preview.className = 'theme-preview';
+            preview.setAttribute('aria-hidden', 'true');
+            preview.innerHTML = '<span class="theme-preview-sidebar"></span><span class="theme-preview-main"><span class="theme-preview-msg other"></span><span class="theme-preview-msg own"></span></span>';
+            const label = document.createElement('span');
+            label.className = 'theme-name';
+            label.textContent = english ? theme.english : theme.name;
+            card.append(preview, label);
+            (theme.collection ? all : shelf).append(card);
+        }
+        all.append(earlier);
+        grid.replaceChildren(all);
+        grid.setAttribute('aria-label', english ? 'Appearance' : 'Тема оформления');
+        grid.dataset.lang = currentLang;
+    }
 }
 
 window.onload = () => {
     document.getElementById('splashScreen')?.remove();
-    // Применяем сохранённую тему
-    const savedTheme = localStorage.getItem('theme') || 'dark';
-    document.documentElement.setAttribute('data-theme', savedTheme);
-    document.getElementById('themeColorMeta').content = themeColors[savedTheme] || themeColors.dark;
-
     const token = localStorage.getItem('token');
     const savedUser = localStorage.getItem('user');
     if (token && savedUser) {
@@ -2759,6 +2747,7 @@ const translations = {
         'Друзья': 'Friends', 'Группы': 'Groups', 'Поиск': 'Search',
         'Запросы': 'Requests', 'Профиль': 'Profile', 'Аватар:': 'Avatar:',
         'Цвет ника:': 'Nick color:', 'Тема оформления': 'Theme',
+        'Пять изданий Mesht. Выбор сохраняется в этом браузере.': 'Five editions of Mesht. Your choice is saved in this browser.',
         'Сохранить': 'Save', 'Выйти из аккаунта': 'Log out',
         'Выбрать эмодзи': 'Pick emoji', 'Выберите чат': 'Select a chat',
         'Сообщение...': 'Message...', '+ Создать группу': '+ Create group',
@@ -2795,6 +2784,7 @@ function toggleLang() {
     currentLang = currentLang === 'ru' ? 'en' : 'ru';
     localStorage.setItem('lang', currentLang);
     applyLang();
+    initThemePanel();
     document.getElementById('langToggleBtn').innerText = currentLang === 'ru' ? 'EN' : 'RU';
 }
 

@@ -1,0 +1,19 @@
+/* Controls common to current editions plus the previous six Signal themes. */
+.theme-edition-hint { color:var(--text-secondary); font:inherit; font-size:12px; line-height:1.55; margin:0 0 12px; }
+:is(#themeGrid, #themeGrid2) { min-width:0; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; align-items:stretch; }
+:is(#themeGrid, #themeGrid2) .theme-card { position:relative; min-width:0; min-height:52px; }
+:is(#themeGrid, #themeGrid2) .theme-name { font-size:12px; line-height:1.25; max-width:100%; overflow-wrap:anywhere; }
+:is(#themeGrid, #themeGrid2) .theme-card[aria-pressed=true]:after { content:'✓'; position:absolute; top:5px; right:5px; border:1px solid currentColor; border-radius:100%; color:var(--text-primary); background:var(--bg-main, var(--bg-primary)); width:16px; height:16px; display:grid; place-items:center; font: bold 10px/1 system-ui; }
+.theme-preview .theme-preview-sidebar { position:relative; background:var(--sample-side); }
+.theme-preview .theme-preview-sidebar:before { content:''; display:block; margin:6px auto; width:60%; height:2px; background:var(--sample-ink); box-shadow:0 5px var(--sample-ink); }
+/* Miniature of the actual plate; the six classic previews keep their UI schematic. */
+.theme-card[data-edition] .theme-preview-sidebar { width:46%; background:var(--sample-side) var(--sample-plate) center/cover no-repeat; }
+.theme-card[data-edition] .theme-preview-sidebar:before { content:none; }
+.theme-preview .theme-preview-main { background:var(--sample-page); }
+.theme-preview .theme-preview-msg { background:var(--sample-ink); }
+.theme-preview .theme-preview-msg.other { opacity:.4; }
+.theme-legacy { grid-column:1/-1; min-width:0; margin-top:5px; border-top:1px solid var(--border); }
+.theme-legacy > summary { cursor:pointer; padding:14px 0; min-height:44px; color:var(--text-secondary); font:600 12px/1.5 var(--font,system-ui); }
+.theme-legacy-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+:is(#themeGrid, #themeGrid2) :is(.theme-card,summary):focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+@media (max-width:440px) { :is(#themeGrid,#themeGrid2), .theme-legacy-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }

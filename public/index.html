@@ -1,18 +1,21 @@
 <!DOCTYPE html>
-<html lang="ru" data-theme="dark">
+<html lang="ru" data-theme="paper">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
     <link rel="manifest" href="/manifest.json">
-    <meta name="theme-color" id="themeColorMeta" content="#101011">
+    <meta name="theme-color" id="themeColorMeta" content="#f4ebd9">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Mesht">
     <link rel="apple-touch-icon" href="/logo.png">
     <title>Mesht</title>
     <link rel="icon" type="image/svg+xml" href="/mesht.svg">
+    <script src="/paper-themes.js?v=paper1"></script>
     <link rel="stylesheet" href="style.css?v=signal1">
     <link rel="stylesheet" href="signal.css?v=signal1">
+    <link rel="stylesheet" href="/paper-picker.css?v=paper1">
+    <link rel="stylesheet" href="/astra-paper.css?v=paper2">
 </head>
 <body>
 
@@ -262,7 +265,8 @@
                     </div>
                     <div class="theme-section">
                         <label class="settings-label" data-i18n="Тема оформления">Тема оформления</label>
-                        <div class="theme-grid-inline" id="themeGrid2"></div>
+                        <p class="theme-edition-hint" id="themeGrid2Hint" data-i18n="Пять изданий Mesht. Выбор сохраняется в этом браузере.">Пять изданий Mesht. Выбор сохраняется в этом браузере.</p>
+                    <div class="theme-grid-inline" id="themeGrid2" role="group" aria-label="Тема оформления" aria-describedby="themeGrid2Hint"></div>
                     </div>
                     <button id="saveProfileBtn_old" class="primary-btn">Сохранить</button>
                     <hr class="settings-divider">
@@ -780,7 +784,8 @@
                 </div>
                 <div class="theme-section">
                     <label class="settings-label">Тема оформления</label>
-                    <div class="theme-grid-inline" id="themeGrid"></div>
+                    <p class="theme-edition-hint" id="themeGridHint" data-i18n="Пять изданий Mesht. Выбор сохраняется в этом браузере.">Пять изданий Mesht. Выбор сохраняется в этом браузере.</p>
+                    <div class="theme-grid-inline" id="themeGrid" role="group" aria-label="Тема оформления" aria-describedby="themeGridHint"></div>
                 </div>
                 <button id="saveProfileBtn" class="primary-btn">Сохранить</button>
                 <hr class="settings-divider">
@@ -868,7 +873,7 @@
     </template>
 
     <script src="/socket.io/socket.io.js"></script>
-    <script src="script.js?v=signal1"></script>
+    <script src="script.js?v=paper1"></script>
     <script>
     // Инициализация пикера аватара для группы
     window.addEventListener('load', () => {

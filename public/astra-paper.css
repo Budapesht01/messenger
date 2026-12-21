@@ -1,0 +1,150 @@
+/* MESHT / Folio. Local illustrations; presentation only. */
+html:root[data-theme="paper"] {
+ color-scheme:light; --bg-gradient:#f4ebd9; --glass-sidebar:#faf3e6; --glass-header:#faf3e6; --glass-card:#fffaf0; --glass-input:#faf3e6;
+ --glass-message-other:#fffaf0; --glass-message-own:#ecdcc1; --dropdown-bg:#fffaf0; --bg-primary:#f4ebd9; --bg-sidebar:#faf3e6; --text-primary:#33271c; --text-secondary:#655341; --text-muted:#6d5946;
+ --accent:#8d2b35; --on-accent:#fff7e8; --border:#c8b699; --border-strong:#958067; --danger:#712631; --plate:url("/plates/paper.svg"); --folio-no:"01"; --folio-title:"«Бумага»"; --accent-glow:color-mix(in srgb,#8d2b35 35%,transparent); --accent-dim:color-mix(in srgb,#8d2b35 11%,transparent); --glass-hover:color-mix(in srgb,#33271c 6%,transparent); --hover-bg:var(--glass-hover);
+}
+html:root[data-theme="manuscript"] {
+ color-scheme:light; --bg-gradient:#efeadb; --glass-sidebar:#f5f0e2; --glass-header:#f5f0e2; --glass-card:#fbf7eb; --glass-input:#f5f0e2;
+ --glass-message-other:#fbf7eb; --glass-message-own:#e4dfc9; --dropdown-bg:#fbf7eb; --bg-primary:#efeadb; --bg-sidebar:#f5f0e2; --text-primary:#25271f; --text-secondary:#4e5143; --text-muted:#595948;
+ --accent:#942e24; --on-accent:#fff5e7; --border:#bbb49c; --border-strong:#8c8a75; --danger:#712820; --plate:url("/plates/manuscript.svg"); --folio-no:"02"; --folio-title:"«Свиток»"; --accent-glow:color-mix(in srgb,#942e24 35%,transparent); --accent-dim:color-mix(in srgb,#942e24 11%,transparent); --glass-hover:color-mix(in srgb,#25271f 6%,transparent); --hover-bg:var(--glass-hover);
+}
+html:root[data-theme="archive"] {
+ color-scheme:dark; --bg-gradient:#090909; --glass-sidebar:#101010; --glass-header:#101010; --glass-card:#151515; --glass-input:#101010;
+ --glass-message-other:#151515; --glass-message-own:#282828; --dropdown-bg:#151515; --bg-primary:#090909; --bg-sidebar:#101010; --text-primary:#f6f5f1; --text-secondary:#c4c4bf; --text-muted:#adada8;
+ --accent:#f1f0eb; --on-accent:#101010; --border:#393939; --border-strong:#666663; --danger:#f2f1e9; --plate:url("/plates/archive.svg"); --folio-no:"03"; --folio-title:"«Архив»"; --accent-glow:color-mix(in srgb,#f1f0eb 35%,transparent); --accent-dim:color-mix(in srgb,#f1f0eb 11%,transparent); --glass-hover:color-mix(in srgb,#f6f5f1 6%,transparent); --hover-bg:var(--glass-hover);
+}
+html:root[data-theme="cyanotype"] {
+ color-scheme:dark; --bg-gradient:#102e53; --glass-sidebar:#163a61; --glass-header:#163a61; --glass-card:#1b426a; --glass-input:#163a61;
+ --glass-message-other:#1b426a; --glass-message-own:#254e74; --dropdown-bg:#1b426a; --bg-primary:#102e53; --bg-sidebar:#163a61; --text-primary:#f0f7f5; --text-secondary:#c6dce5; --text-muted:#b5d1df;
+ --accent:#c0eff1; --on-accent:#123456; --border:#416888; --border-strong:#6084a2; --danger:#ffcdcd; --plate:url("/plates/cyanotype.svg"); --folio-no:"04"; --folio-title:"«Цианотипия»"; --accent-glow:color-mix(in srgb,#c0eff1 35%,transparent); --accent-dim:color-mix(in srgb,#c0eff1 11%,transparent); --glass-hover:color-mix(in srgb,#f0f7f5 6%,transparent); --hover-bg:var(--glass-hover);
+}
+html:root[data-theme="binding"] {
+ color-scheme:dark; --bg-gradient:#282d25; --glass-sidebar:#30382f; --glass-header:#30382f; --glass-card:#394036; --glass-input:#30382f;
+ --glass-message-other:#394036; --glass-message-own:#444b39; --dropdown-bg:#394036; --bg-primary:#282d25; --bg-sidebar:#30382f; --text-primary:#faf3dc; --text-secondary:#dfd8be; --text-muted:#cfc8ad;
+ --accent:#e3c991; --on-accent:#292d24; --border:#505b4b; --border-strong:#77806b; --danger:#ffc7b6; --plate:url("/plates/binding.svg"); --folio-no:"05"; --folio-title:"«Переплёт»"; --accent-glow:color-mix(in srgb,#e3c991 35%,transparent); --accent-dim:color-mix(in srgb,#e3c991 11%,transparent); --glass-hover:color-mix(in srgb,#faf3dc 6%,transparent); --hover-bg:var(--glass-hover);
+}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) {
+ --folio-serif:Georgia,"Times New Roman","DejaVu Serif",serif; --folio-display:var(--folio-serif);
+ --folio-rule:3px double var(--border); --folio-radius:3px; --folio-margin:color-mix(in srgb,var(--accent) 23%,transparent);
+ --folio-bg:linear-gradient(to right,transparent 0 15px,var(--folio-margin) 15px 16px,transparent 16px);
+ --folio-art-size:contain; --folio-online:#286546; --folio-shadow:none; --folio-hero-spine:linear-gradient(90deg,transparent 0 calc(100% - 9px),var(--border) calc(100% - 9px) calc(100% - 8px),transparent calc(100% - 8px));
+}
+html:root[data-theme=archive] {--folio-display:var(--font);--folio-rule:1px solid var(--border-strong);--folio-online:#ecebe6;--folio-bg:none;--folio-radius:0px;}
+html:root[data-theme=manuscript] {--folio-bg:linear-gradient(90deg,transparent 9px,var(--folio-margin) 9px 10px,transparent 10px 13px,var(--folio-margin) 13px 14px,transparent 14px);}
+html:root[data-theme=cyanotype] {--folio-online:#bbefdd;--folio-bg:linear-gradient(90deg,transparent 0 13px,var(--folio-margin) 13px 14px,transparent 14px),linear-gradient(0deg,transparent 97%,#d1e6fd09 98%);--folio-rule:1px solid var(--border-strong);}
+html:root[data-theme=binding] {--folio-online:#cee8af;--folio-bg:linear-gradient(90deg,transparent 0 10px,var(--folio-margin) 10px 11px,transparent 11px 15px,var(--folio-margin) 15px 16px,transparent 16px);--folio-rule:3px double var(--border-strong);}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) body {color:var(--text-primary);background:var(--bg-gradient);}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) :is(.auth-container,#chat .main,#noChatSelected) {background-color:var(--bg-gradient);}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .poster {background:var(--folio-hero-spine),var(--glass-sidebar);border-color:var(--border-strong);isolation:isolate;}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .poster .wave {visibility:hidden;}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .poster::before {content:"";position:absolute;inset:30% 2% 12%;background:var(--plate) center/var(--folio-art-size) no-repeat;z-index:-1;pointer-events:none;}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .poster h1 {margin-block:0;align-self:stretch;color:var(--text-primary);position:relative;}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .poster h1 img {display:block;width:100%;height:auto;}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .poster h1::after {content:"";position:absolute;inset:0;display:block;background:var(--text-primary);mask:url('/wordmark.svg') center/contain no-repeat;-webkit-mask:url('/wordmark.svg') center/contain no-repeat;}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .poster h1 img {opacity:0;}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .poster .poster-caption {color:var(--text-primary);}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .poster-caption .glyph {color:var(--accent);}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .poster-caption i {background:var(--border-strong);}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .poster-caption span {color:var(--text-secondary);}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .poster .scale { color:var(--text-secondary);border-top:var(--folio-rule);background:none;}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .scale span::before {background:var(--border-strong);}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .scale span:last-child::before {background:var(--accent);}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .auth-card::before {content:"MESHT   /   ИЗДАНИЕ " var(--folio-no);display:block;margin-bottom:12px;color:var(--accent);font:10px/1.5 var(--mono);letter-spacing:.15em;}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) :is(.auth-card h2,.no-chat-title,.settings-overlay-header,.settings-profile-name,#onboardingCard .onboarding-title,.modal-card h2,.modal-card h3) {font-family:var(--folio-display);font-weight:500;letter-spacing:-.043em;}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .auth-card h2 {line-height:1.04;}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .auth-card h2::after {content:"";}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .auth-card input {background:transparent;border:0;border-bottom:1px solid var(--border-strong);border-radius:0;box-shadow:none;padding-inline-start:2px;}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .auth-card input:focus {border-bottom-color:var(--accent);}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .auth-card .field-label a {text-underline-offset:3px;text-decoration:underline;text-decoration-color:var(--border-strong);}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .auth-buttons button,html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) :is(.primary-btn,.secondary-btn) {border-radius:var(--folio-radius)!important;}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .auth-buttons button {font-family:var(--folio-display);font-size:18px;font-weight:600;}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .auth-buttons button[type=submit]:hover {background:var(--accent);filter:brightness(.94);}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) :is(.modal-card,.burger-dropdown,.chat-dropdown,.msg-context-menu) {border-radius:var(--folio-radius)!important;}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .tabs {background:var(--glass-sidebar);}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .tabs button {border-radius:var(--folio-radius);}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) #sidebar .sidebar-top-bar {border-bottom:var(--folio-rule);margin-bottom:12px;background:var(--glass-sidebar);}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) #sidebar .sidebar-title {font:500 clamp(26px,3vw,34px)/1.12 var(--folio-display);letter-spacing:-.045em;}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) #sidebar .tab-content {padding-inline:clamp(8px,1vw,15px);}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) :is(.chat-filter,.saved-shortcut,#sidebar .search-box-input,#sidebar #joinCodeInput) {border-radius:var(--folio-radius);}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .saved-shortcut {font:italic 600 16px var(--folio-display);margin-block:5px;}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .section-rule {font-size:10px;letter-spacing:.13em;}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) #sidebar :is(.user-item,.channel-item) {border:0!important;border-bottom:1px solid var(--border)!important;border-radius:0!important;margin:0!important;}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) #sidebar :is(.active-chat,.channel-item.active-channel) {box-shadow:inset 2px 0 var(--accent);}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) #sidebar :is(.user-name,.channel-name,.user-item-name),html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) #chatHeader .chat-title {color:var(--text-primary)!important;font-family:var(--folio-display);font-size:17px!important;font-weight:600!important;}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) #sidebar .friend-online-dot {background:var(--folio-online);}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .chat-title-wrap .chat-subtitle.online {color:var(--folio-online);}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) #chatHeader {border-bottom:var(--folio-rule);}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .no-chat-logo {aspect-ratio:640/325;background:var(--plate) center/contain no-repeat;}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .no-chat-logo .wave {visibility:hidden;}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .no-chat-inner {max-width:100%;}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) #messages {background:var(--folio-bg),var(--bg-gradient)!important;background-repeat:no-repeat!important;}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) #messages .message-bubble {border-radius:1px 5px 5px 1px!important;border-inline-start:2px solid var(--border-strong)!important;background:var(--glass-message-other)!important;}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) #messages .message.own .message-bubble {border:1px solid var(--border-strong)!important;border-inline-end:2px solid var(--accent)!important;border-radius:5px 1px 1px 5px!important;background:var(--glass-message-own)!important;}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) #messages .message-bubble.pinned-msg {border-inline-start:3px solid var(--accent)!important;}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) #messages .date-separator span {border:0;border-block:1px solid var(--border);border-radius:0;letter-spacing:.04em;background:var(--bg-gradient);}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) #messages .message-text {font:normal 17px/1.42 var(--folio-display);letter-spacing:0;}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) #messages .message-text a {color:var(--accent);text-decoration:underline;text-underline-offset:2px;}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) #inputArea {border-radius:var(--folio-radius);background:var(--glass-sidebar)!important;}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) #inputArea :is(.image-upload-btn,.emoji-toggle-btn,.send-btn) {border-radius:var(--folio-radius)!important;}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) #settingsPanel .settings-overlay-header {border-bottom:var(--folio-rule);}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) #settingsPanel .settings-profile-block {border-radius:0;border:0;border-block:var(--folio-rule);background:var(--glass-card);isolation:isolate;}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .settings-profile-block::after {content:"";position:absolute;right:0;top:0;bottom:0;width:38%;background:var(--plate) center/contain no-repeat;z-index:-1;pointer-events:none;}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .settings-profile-block .wave {display:none;}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) #settingsPanel .settings-divider {border-top:var(--folio-rule);}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) #settingsPanel .settings-full-btn[onclick*="delete" i] {color:var(--danger)!important;}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) #themeGrid .theme-card {border-radius:var(--folio-radius);min-height:44px;}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) #themeGrid .theme-name {color:var(--text-primary);font-size:12px;line-height:1.35;white-space:normal;overflow-wrap:anywhere;}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) #themeGrid .theme-card.active {outline:1px solid var(--accent);outline-offset:0;}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) #themeGrid .theme-preview {border-radius:0;overflow:hidden;}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) #channelViewPanel .channel-view-header {border-bottom:var(--folio-rule);}
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) #channelViewPanel .post-card {border-radius:var(--folio-radius);}
+/* Profile colours can be too pale to read on the two light paper editions. */
+html:root:is([data-theme=paper],[data-theme=manuscript]) :is(.msg-sender,.cmt-name,.user-item-name,.gp-member-name,.forward-friend-btn > span:last-child) {
+ color:var(--text-primary)!important; /* override the display-only inline profile colour */
+}
+html:root[data-theme=archive] #messages .message-text {font-size:15px;}
+html:root[data-theme=archive] :is(#sidebar .sidebar-title,.auth-card h2,.no-chat-title,.settings-overlay-header) {font-weight:650;letter-spacing:-.055em;}
+html:root[data-theme=archive] .saved-shortcut {font-style:normal;}
+html:root[data-theme=archive] #messages .message-bubble,html:root[data-theme=archive] #messages .message.own .message-bubble {border-radius:0!important;}
+html:root[data-theme=binding] .poster {box-shadow:inset 10px 0 var(--glass-card),inset 11px 0 var(--border-strong),inset 15px 0 var(--glass-sidebar),inset 16px 0 var(--border);}
+@media(min-width:769px) {
+ html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .poster {display:grid;grid-template-rows:auto auto 1fr auto;row-gap:clamp(15px,3vh,36px);}
+ html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .poster h1 {margin-inline:8%; align-self:start;}
+ html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .poster .wave {height:0;width:0;}
+ html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .poster::before {inset:clamp(180px,30vh,340px) 2% 12%;}
+ html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) #sidebar .sidebar-top-bar {min-height:84px;}
+ html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) #noChatSelected {border-inline-start:1px solid var(--border);}
+}
+@media(max-width:768px) {
+ html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .poster {background:var(--glass-sidebar);border-bottom:var(--folio-rule);}
+ html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .poster::before {inset:16% -2% 2% 49%;}
+ html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .poster h1 {margin-block:auto;width:min(47%,225px);}
+ html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .poster .scale {border:0;background:linear-gradient(90deg,var(--accent) 0 18%,var(--border) 18%) left center/100% 1px no-repeat;}
+ html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .tabs {border-top:var(--folio-rule);}
+ html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) #sidebar .sidebar-top-bar {margin-bottom:8px;}
+ html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) #sidebar .sidebar-title::before {width:23px;height:23px;}
+ html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .auth-card::before {margin-bottom:7px;}
+ html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) #settingsPanel .settings-profile-block {margin-inline:16px;}
+ html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) #messages .message-text {font-size:16px;}
+ html:root[data-theme=archive] #messages .message-text {font-size:15px;}
+}
+@media(max-height:560px) and (max-width:768px) {
+ html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .auth-card::before {display:none;}
+}
+@media(prefers-reduced-motion:reduce) {
+ html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) *,html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) *::before,html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) *::after {scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important;animation-iteration-count:1!important;}
+}
+
+/* Editorial wordmark: keep the original image's alt for assistive technology. */
+html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=cyanotype],[data-theme=binding]) .poster h1::after {
+  content:"Mesht" / "";display:flex;align-items:center;color:var(--text-primary);background:none;mask:none;-webkit-mask:none;
+  font:italic 600 clamp(75px,9vw,145px)/.8 Georgia,"Times New Roman",serif;letter-spacing:-.08em;
+}
+html:root[data-theme=paper] .poster h1::after {color:var(--accent);}
+@media(min-width:769px) {
+  html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=archive],[data-theme=cyanotype],[data-theme=binding]) .poster {grid-template-columns:minmax(0,1fr);}
+}
+@media(max-width:768px) {
+  html:root:is([data-theme=paper],[data-theme=manuscript],[data-theme=cyanotype],[data-theme=binding]) .poster h1::after {font-size:clamp(54px,15vw,86px);}
+}
