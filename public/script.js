@@ -2450,8 +2450,18 @@ function showToast(text, isError = false) {
 }
 // Only the colour is edited in settings. Profile fields have their own editor.
 const colorInput = document.getElementById('colorInput');
-function showNicknameColor(value) {
-    colorInput.value = value;
+const nickColorHex = document.getElementById('nickColorHex');
+const nickColorChannels = ['nickRed','nickGreen','nickBlue'].map(id => document.getElementById(id));
+function nicknameHex(value) {
+    const raw = value.trim().replace(/^#/, '').toLowerCase();
+    return /^[0-9a-f]{6}$/.test(raw) ? '#' + raw : '';
+}
+function showNicknameColor(value, preserveHex = false) {
+    value = nicknameHex(value) || '#6ab0f3';
+    if (colorInput.value !== value) colorInput.value = value;
+    if (!preserveHex) nickColorHex.value = value;
+    nickColorHex.removeAttribute('aria-invalid');
+    nickColorChannels.forEach((slider, i) => { slider.value = parseInt(value.slice(1+i*2,3+i*2),16); });
     document.querySelector('#settingsPanel .color-preview').style.background = value;
     document.querySelector('#settingsPanel .color-hex').textContent = value;
     document.querySelectorAll('#settingsPanel .color-preset').forEach(swatch => {
@@ -2461,13 +2471,29 @@ function showNicknameColor(value) {
     });
 }
 colorInput.addEventListener('input', () => showNicknameColor(colorInput.value));
+nickColorHex.addEventListener('input', () => {
+    const color = nicknameHex(nickColorHex.value);
+    if (color) showNicknameColor(color, true);
+    else nickColorHex.setAttribute('aria-invalid', 'true');
+});
+nickColorHex.addEventListener('change', () => {
+    const color = nicknameHex(nickColorHex.value);
+    if (color) showNicknameColor(color);
+});
+nickColorChannels.forEach(slider => slider.addEventListener('input', () => {
+    showNicknameColor('#' + nickColorChannels.map(ch => Number(ch.value).toString(16).padStart(2,'0')).join(''));
+}));
 document.querySelectorAll('#settingsPanel .color-preset').forEach(swatch => {
     interactiveRow(swatch);
     swatch.setAttribute('aria-label', 'Цвет ' + swatch.dataset.color);
     swatch.onclick = () => showNicknameColor(swatch.dataset.color);
 });
 document.getElementById('saveProfileBtn').addEventListener('click', async () => {
-    const color = colorInput.value;
+    const color = nicknameHex(nickColorHex.value);
+    if (!color) {
+        nickColorHex.focus();
+        return showToast('Введите шесть знаков цвета, например #6ab0f3', true);
+    }
     const response = await apiFetch('/api/me/update', { method: 'POST', body: JSON.stringify({ color }) });
     if (!response?.ok) return showToast('Не удалось сохранить цвет', true);
     if (currentUser) currentUser.color = color;
@@ -3352,11 +3378,11 @@ function ensureStorageControls() {
 }
 function closeSettingsPanel() {
     const storage=document.getElementById('meshtStorage'); if(storage){storage.open=false;storage.querySelector('#meshtCloudUsage').textContent='';}
+    const panel = document.getElementById('settingsPanel');
+    panel.classList.remove('open');
     chatDiv.inert = false;
     settingsOpener?.focus();
     settingsOpener = null;
-    const panel = document.getElementById('settingsPanel');
-    panel.classList.remove('open');
     setTimeout(() => { if (!panel.classList.contains('open')) panel.style.display = 'none'; }, 200);
 }
 

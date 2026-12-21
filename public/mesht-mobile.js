@@ -12,13 +12,14 @@
     function keepEditorFieldInView() {
         const input = document.activeElement;
         if (!input?.matches('input:not([type=hidden]), textarea, [contenteditable=true]')) return;
-        const scroller = input.closest('.bp-body, .mp-profile-content, .settings-overlay-content');
+        const scroller = input.closest('.bp-body, .mp-profile-content, .settings-overlay-inner');
         if (!scroller) return;
         const viewportBox = scroller.getBoundingClientRect();
         const fieldBox = input.getBoundingClientRect();
         // Keep the focused field above the sticky save row when the keyboard appears.
         const lower = Math.min(viewportBox.bottom, height) - 8;
-        const upper = viewportBox.top + 8;
+        const header = scroller.querySelector('.settings-overlay-header');
+        const upper = Math.max(viewportBox.top, header?.getBoundingClientRect().bottom || 0) + 8;
         const shift = fieldBox.bottom > lower ? fieldBox.bottom - lower :
                       fieldBox.top < upper ? fieldBox.top - upper : 0;
         if (shift) scroller.scrollTop += shift;

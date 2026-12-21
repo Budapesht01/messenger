@@ -1,12 +1,12 @@
-const CACHE = 'mesht-v9-product';
+const CACHE = 'mesht-v10-settings-paint';
 const ASSETS = [
   '/',
   '/index.html',
   '/style.css?v=signal1',
   '/signal.css?v=signal1',
-  '/script.js?v=product1',
-  '/mesht-mobile.css?v=1',
-  '/mesht-mobile.js?v=1',
+  '/script.js?v=product2',
+  '/mesht-mobile.css?v=2',
+  '/mesht-mobile.js?v=2',
   '/portrait-plates.js?v=1',
   '/portrait-studio.js?v=1',
   '/portrait-studio.css?v=1',

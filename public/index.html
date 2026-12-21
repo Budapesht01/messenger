@@ -19,8 +19,8 @@
     <link rel="stylesheet" href="/astra-paper.css?v=paper2">
     <link rel="stylesheet" href="/dm-notices.css?v=1">
     <link rel="stylesheet" href="/chat-atlas.css?v=atlas1">
-    <link rel="stylesheet" href="/mesht-mobile.css?v=1">
-    <script defer src="/mesht-mobile.js?v=1"></script>
+    <link rel="stylesheet" href="/mesht-mobile.css?v=2">
+    <script defer src="/mesht-mobile.js?v=2"></script>
 </head>
 <body>
 
@@ -770,11 +770,13 @@
         <div class="settings-overlay-content">
             <div class="settings-panel" style="padding:0;">
                 <div class="color-selector">
-                    <label for="colorInput">Цвет ника</label>
+                    <div id="nickColorLabel" class="settings-label">Цвет ника</div>
                     <div class="color-picker-wrapper">
                         <div class="color-preview" id="colorPreview"></div>
                         <input type="color" id="colorInput" aria-label="Свой цвет ника">
                         <span class="color-hex" id="colorHex">#6ab0f3</span>
+                        <input type="text" id="nickColorHex" aria-labelledby="nickColorLabel nickColorHexHint" value="#6ab0f3" maxlength="7" spellcheck="false" autocapitalize="off" autocomplete="off">
+                        <span id="nickColorHexHint">HEX</span>
                     </div>
                     <div class="color-presets">
                         <div class="color-preset" style="background:#6ab0f3" data-color="#6ab0f3"></div>
@@ -786,6 +788,12 @@
                         <div class="color-preset" style="background:#6af3f3" data-color="#6af3f3"></div>
                         <div class="color-preset" style="background:#ffffff" data-color="#ffffff"></div>
                     </div>
+                    <details class="nick-color-channels">
+                        <summary>Свой оттенок</summary>
+                        <label for="nickRed">Красный</label><input id="nickRed" type="range" min="0" max="255" value="106">
+                        <label for="nickGreen">Зелёный</label><input id="nickGreen" type="range" min="0" max="255" value="176">
+                        <label for="nickBlue">Синий</label><input id="nickBlue" type="range" min="0" max="255" value="243">
+                    </details>
                 </div>
                 <div class="theme-section">
                     <label class="settings-label">Тема оформления</label>
@@ -895,7 +903,7 @@
     <link rel="stylesheet" href="/account-sessions.css?v=1">
     <script src="/account-sessions.js?v=1"></script>
     <script src="/socket.io/socket.io.js"></script>
-    <script src="script.js?v=product1"></script>
+    <script src="script.js?v=product2"></script>
     <script>
     // Инициализация пикера аватара для группы
     window.addEventListener('load', () => {
