@@ -9,6 +9,7 @@ const jwt = require('jsonwebtoken');
 const cors = require('cors');
 const { registerUploads } = require('./lib/uploads');
 const { getIceConfig } = require('./lib/rtc');
+const { createDotWake } = require('./lib/dot-wake');
 const { randomInt } = require('node:crypto');
 const path = require('path');
 
@@ -194,6 +195,7 @@ const RESEND_API_KEY = process.env.RESEND_API_KEY;
 
 function sendMail(to, subject, html) {
   if (!RESEND_API_KEY || !process.env.RESEND_FROM) return Promise.reject(new Error('Почта не настроена.'));
+  let deadline;
   return new Promise((resolve, reject) => {
     const body = JSON.stringify({
       from: process.env.RESEND_FROM,
@@ -211,23 +213,27 @@ function sendMail(to, subject, html) {
         'Content-Length': Buffer.byteLength(body)
       }
     }, (res) => {
-      let data = '';
-      res.on('data', chunk => data += chunk);
+      res.on('error', () => reject(new Error('Почтовый сервис недоступен.')));
+      res.on('aborted', () => reject(new Error('Ответ почтового сервиса прерван.')));
       res.on('end', () => {
         if (res.statusCode >= 200 && res.statusCode < 300) {
-          resolve(data);
+          resolve();
         } else {
           console.error('Mail provider returned HTTP', res.statusCode);
           reject(new Error('Не удалось отправить письмо'));
         }
       });
+      res.resume();
     });
-    req.setTimeout?.(10000, () => req.destroy(new Error('Mail service timeout')));
+    // Absolute deadline also covers DNS, connection establishment and a slow response.
+    deadline = setTimeout(() => req.destroy(new Error('Mail service timeout')), 10_000);
+    deadline.unref();
     req.on('error', () => reject(new Error('Почтовый сервис недоступен.')));
     req.write(body);
     req.end();
-  });
+  }).finally(() => clearTimeout(deadline));
 }
+const notifyDotWake = createDotWake({ env: process.env, send: sendMail, warn: message => console.warn(message) });
 function genCode() {
   return randomInt(100000, 1000000).toString();
 }
@@ -867,6 +873,8 @@ app.post('/api/messages/forward', authenticateJWT, async (req, res) => {
         if (recipient?.socketId) io.to(recipient.socketId).emit('private_message', populated);
         const sender = await User.findOne({ username: req.user.username });
         if (sender?.socketId) io.to(sender.socketId).emit('private_message', populated);
+        notifyDotWake({ authenticated: req.account, sender: user, recipient,
+          messageId: newMsg._id, persistedFrom: newMsg.from, persistedTo: newMsg.to });
     } else if (groupId) {
         io.to(`group:${groupId}`).emit('group_message', populated);
     }
@@ -938,6 +946,9 @@ io.on('connection', async (socket) => {
     const recipient = await User.findOne({ username: to });
     if (recipient && recipient.socketId) io.to(recipient.socketId).emit('private_message', msgData);
     socket.emit('private_message', msgData);
+    // Post-persistence hook; neither the message nor any quoted text leaves Mesht.
+    notifyDotWake({ authenticated: user, sender: freshUser, recipient,
+      messageId: message._id, persistedFrom: message.from, persistedTo: message.to });
   });
 
   // ===== Групповые сообщения =====
