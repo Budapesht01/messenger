@@ -11,6 +11,7 @@ const { registerUploads } = require('./lib/uploads');
 const { getIceConfig } = require('./lib/rtc');
 const { createDotWake } = require('./lib/dot-wake');
 const { randomInt } = require('node:crypto');
+const portraits = require('./public/portrait-plates');
 const path = require('path');
 
 const rateLimit = require('express-rate-limit');
@@ -161,6 +162,9 @@ const GroupSchema = new mongoose.Schema({
   createdAt: { type: Date, default: Date.now }
 });
 
+MessageSchema.index({ groupId: 1, from: 1, to: 1, timestamp: -1, _id: -1 });
+MessageSchema.index({ groupId: 1, timestamp: -1, _id: -1 });
+
 const User = mongoose.model('User', UserSchema);
 const Message = mongoose.model('Message', MessageSchema);
 const Group = mongoose.model('Group', GroupSchema);
@@ -297,7 +301,7 @@ app.post('/api/register/verify', async (req, res) => {
   const takenEmail = await User.findOne({ email, emailVerified: true }).collation(emailCollation);
   if (takenEmail) return res.status(400).json({ error: 'Email уже зарегистрирован' });
   const hashed = await bcrypt.hash(password, 10);
-  const newUser = new User({ username, email, password: hashed, emailVerified: true });
+  const newUser = new User({ username, email, password: hashed, emailVerified: true, avatar: portraits.path([randomInt(10), randomInt(10), randomInt(10)]) });
   await newUser.save();
   await PendingVerification.deleteOne({ email });
   const token = jwt.sign({ username: newUser.username, tokenVersion: 0 }, process.env.JWT_SECRET, { expiresIn: '7d' });
@@ -326,10 +330,42 @@ app.get('/api/me', authenticateJWT, async (req, res) => {
   res.json({ username: user.username, isAdmin: isAdminAccount(user), displayName: user.displayName || '', bio: user.bio || '', birthdate: user.birthdate || '', birthdateVisible: !!user.birthdateVisible, avatar: user.avatar, bannerColor: user.bannerColor || '', bannerImage: user.bannerImage || '', color: user.color, email: user.email });
 });
 
+// The presence number is live sockets, not a device list: no IP/device tracking.
+app.get('/api/me/sessions', authenticateJWT, (req,res) => {
+  const members=io.sockets.adapter.rooms.get('user:'+req.account._id);
+  res.set('Cache-Control','no-store').json({email:req.account.email, connectedWindows:members?.size||0});
+});
+app.post('/api/me/sessions/end-others', authLimiter, authenticateJWT, async(req,res) => {
+  const {password,socketId}=req.body||{}, account=req.account;
+  if(typeof password!=='string'||!password||password.length>256||typeof socketId!=='string'||!socketId||socketId.length>128)
+    return res.status(400).json({error:'Укажите текущий пароль и подключитесь к Mesht'});
+  if(!account.password||!await bcrypt.compare(password,account.password))
+    return res.status(400).json({error:'Неверный текущий пароль'});
+  const keep=io.sockets.sockets.get(socketId),room='user:'+account._id;
+  if(!keep?.rooms.has(room)||String(keep.user?._id)!==String(account._id))
+    return res.status(409).json({error:'Подключение изменилось. Откройте настройки заново.'});
+  const oldVersion=account.tokenVersion||0;
+  const match=oldVersion===0?{$in:[null,0]}:oldVersion;
+  const updated=await User.findOneAndUpdate({_id:account._id,password:account.password,tokenVersion:match},
+    {$inc:{tokenVersion:1},$set:{online:true,socketId:keep.id}},{new:true});
+  if(!updated)return res.status(409).json({error:'Сеанс изменился. Войдите снова.'});
+  keep.user.tokenVersion=updated.tokenVersion;
+  const others=io.in(room).except(keep.id);others.emit('session_revoked',{reason:'other_sessions'});others.disconnectSockets(true);
+  const token=jwt.sign({username:updated.username,tokenVersion:updated.tokenVersion},process.env.JWT_SECRET,{expiresIn:'7d'});
+  res.set('Cache-Control','no-store').json({token});
+});
+
 app.post('/api/me/update', authenticateJWT, async (req, res) => {
   const { avatar, color, displayName, bio, birthdate, birthdateVisible, bannerColor, bannerImage } = req.body;
   const update = {};
-  if (avatar !== undefined) update.avatar = avatar;
+  if (avatar !== undefined) {
+    // All newly authored portraits are finite, known artworks. Also retain the
+    // old editor's raster JPEG/PNG/WebP photo and single emoji update contract.
+    const emoji = typeof avatar === 'string' && avatar.length <= 32 && /^(?:\p{Extended_Pictographic}|\p{Emoji_Presentation})(?:\uFE0F|\p{Emoji_Modifier}|\u200D[\p{Extended_Pictographic}\p{Emoji_Presentation}])*$/u.test(avatar);
+    const photo = typeof avatar === 'string' && avatar.length <= 400000 && /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(avatar);
+    if (!emoji && !photo && !portraits.fromPath(avatar)) return res.status(400).json({error:'Некорректный аватар'});
+    update.avatar = avatar;
+  }
   if (color) update.color = color;
   if (displayName !== undefined) update.displayName = displayName;
   if (bio !== undefined) update.bio = bio;
@@ -432,6 +468,14 @@ registerUploads(app, mongoose, authenticateJWT, mediaLimiter, path.join(__dirnam
 const rtcLimiter = rateLimit({ windowMs: 5 * 60000, max: 15, standardHeaders: true, legacyHeaders: false });
 app.get('/api/rtc-config', authenticateJWT, rtcLimiter, async (_req, res) => {
   res.set('Cache-Control', 'private, no-store').json(await getIceConfig());
+});
+// Public, content-addressable dictionary of exactly 1,000 immutable illustrations.
+app.get('/portraits/v1/:plate', (req, res) => {
+  const keys = portraits.fromPath('/portraits/v1/'+req.params.plate);
+  if (!keys) return res.sendStatus(404);
+  res.type('image/svg+xml').set({'Cache-Control':'public, max-age=31536000, immutable',
+    'Content-Security-Policy':"default-src 'none'; style-src 'none'; sandbox",
+    'X-Content-Type-Options':'nosniff'}).send(portraits.image(keys));
 });
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -553,17 +597,47 @@ app.post('/api/friend-request/reject', authenticateJWT, async (req, res) => {
 });
 
 // ========== MESSAGES ==========
+// Cursor includes the timestamp and id, so equal timestamps neither repeat nor skip entries.
+async function sendTimeline(req, res, model, filter, field, limit) {
+  try {
+    let scoped = filter;
+    if (req.query.before !== undefined) {
+      const match = typeof req.query.before === 'string' && /^(\d{1,15})\.([a-f0-9]{24})$/i.exec(req.query.before);
+      if (!match) return res.status(400).json({ error: 'Неверная граница истории.' });
+      const time = new Date(Number(match[1])), id = new mongoose.Types.ObjectId(match[2]);
+      if (Number.isNaN(time.getTime())) return res.status(400).json({ error: 'Неверная граница истории.' });
+      scoped = { $and: [filter, { $or: [{ [field]: { $lt: time } }, { [field]: time, _id: { $lt: id } }] }] };
+    }
+    const items = await model.find(scoped).sort({ [field]: -1, _id: -1 }).limit(limit + 1).lean();
+    const hasOlder = items.length > limit;
+    if (hasOlder) items.pop();
+    const boundary = items.at(-1), time = boundary?.[field];
+    const nextBefore = hasOlder && time instanceof Date ? time.getTime() + '.' + boundary._id : null;
+    items.reverse();
+    if (model === Post && req.query.page === '1' && items.length) {
+      // Send all comment counts with the page; no one-request-per-post fan-out.
+      const counts = await Comment.aggregate([
+        { $match: { postId: { $in: items.map(p => p._id) } } },
+        { $group: { _id: '$postId', count: { $sum: 1 } } }
+      ]);
+      const lookup = new Map(counts.map(row => [String(row._id), row.count]));
+      for (const post of items) post.commentCount = lookup.get(String(post._id)) || 0;
+    }
+    res.json(req.query.page === '1' ? { items, nextBefore } : items);
+  } catch {
+    res.status(503).json({ error: 'Не удалось загрузить историю. Попробуйте ещё раз.' });
+  }
+}
 app.get('/api/messages', authenticateJWT, async (req, res) => {
   const { with: otherUser } = req.query;
-  if (!otherUser) return res.json([]);
-  const messages = await Message.find({
-    groupId: null,
+  if (typeof otherUser !== 'string' || !otherUser) return res.json(req.query.page === '1' ? { items: [], nextBefore: null } : []);
+  await sendTimeline(req, res, Message, {
+    groupId: null, deleted: false,
     $or: [
-      { from: req.user.username, to: otherUser, deleted: false },
-      { from: otherUser, to: req.user.username, deleted: false }
+      { from: req.user.username, to: otherUser },
+      { from: otherUser, to: req.user.username }
     ]
-  }).sort({ timestamp: 1 }).limit(100);
-  res.json(messages);
+  }, 'timestamp', 100);
 });
 
 // Отметить как прочитанное
@@ -667,6 +741,8 @@ app.post('/api/groups', authenticateJWT, async (req, res) => {
     inviteCode: generateInviteCode()
   });
   await group.save();
+  const joining = await User.find({ username: { $in: allMembers } }).select('_id').lean();
+  io.in(joining.map(u => 'user:' + u._id)).socketsJoin('group:' + group._id);
   for (const member of allMembers) {
     if (member !== req.user.username) {
       const u = await User.findOne({ username: member });
@@ -694,6 +770,7 @@ app.post('/api/groups/join', authenticateJWT, async (req, res) => {
   if (!group) return res.status(404).json({ error: 'Group not found' });
   if (group.members.includes(req.user.username)) return res.status(400).json({ error: 'Already a member' });
   await Group.updateOne({ _id: group._id }, { $addToSet: { members: req.user.username } });
+  io.in('user:' + req.account._id).socketsJoin('group:' + group._id);
   const updated = await Group.findById(group._id);
   for (const member of updated.members) {
     const u = await User.findOne({ username: member });
@@ -714,6 +791,7 @@ app.post('/api/groups/:id/join', authenticateJWT, async (req, res) => {
   if (group.type !== 'public') return res.status(403).json({ error: 'Private group' });
   if (group.members.includes(req.user.username)) return res.status(400).json({ error: 'Already a member' });
   await Group.updateOne({ _id: group._id }, { $addToSet: { members: req.user.username } });
+  io.in('user:' + req.account._id).socketsJoin('group:' + group._id);
   res.json({ group: await Group.findById(group._id) });
 });
 
@@ -767,7 +845,8 @@ app.post('/api/groups/:id/invite', authenticateJWT, async (req, res) => {
   if (group.members.includes(username)) return res.status(400).json({ error: 'Already a member' });
   const target = await User.findOne({ username });
   if (!target) return res.status(404).json({ error: 'User not found' });
-  await Group.updateOne({ _id: group._id }, { $push: { members: username } });
+  await Group.updateOne({ _id: group._id }, { $addToSet: { members: username } });
+  io.in('user:' + target._id).socketsJoin('group:' + group._id);
   const updated = await Group.findById(group._id);
   if (target.socketId) io.to(target.socketId).emit('group_added', { group: updated });
   for (const member of group.members) {
@@ -781,8 +860,7 @@ app.get('/api/groups/:id/messages', authenticateJWT, async (req, res) => {
   const group = await Group.findById(req.params.id);
   if (!group) return res.status(404).json({ error: 'Not found' });
   if (group.type === 'private' && !group.members.includes(req.user.username)) return res.status(403).json({ error: 'Forbidden' });
-  const messages = await Message.find({ groupId: group._id, deleted: false }).sort({ timestamp: 1 }).limit(100);
-  res.json(messages);
+  await sendTimeline(req, res, Message, { groupId: group._id, deleted: false }, 'timestamp', 100);
 });
 
 // ========== ADMIN ==========
@@ -846,39 +924,96 @@ app.post('/api/messages/:id/pin', authenticateJWT, async (req, res) => {
     res.json({ pinned: msg.pinned });
 });
 
-// Переслать сообщение
+const MAX_SELECTED_MESSAGES = 30;
+function cleanMessageIds(raw) {
+  if (!Array.isArray(raw) || !raw.length || raw.length > MAX_SELECTED_MESSAGES ||
+      raw.some(id => typeof id !== 'string' || !mongoose.isObjectIdOrHexString(id))) return null;
+  return [...new Set(raw.map(id => id.toLowerCase()))];
+}
+async function groupScopes(messages, username) {
+  const ids = [...new Set(messages.map(m => m.groupId?.toString()).filter(Boolean))];
+  if (!ids.length) return new Set();
+  return new Set((await Group.find({ _id: { $in: ids }, members: username }).select('_id').lean()).map(g => String(g._id)));
+}
+
+async function emitMessageAction(message, event, payload, sender) {
+  if (message.groupId) return io.to(`group:${message.groupId}`).emit(event, payload);
+  const recipient = message.to === sender.username ? sender : await User.findOne({ username: message.to }).select('_id');
+  const rooms = [...new Set([sender, recipient].filter(Boolean).map(u => 'user:' + u._id))];
+  io.to(rooms).emit(event, payload);
+}
+
+// Acknowledge only IDs actually removed. Both desktop and mobile clients receive the same event.
+async function deleteOwnedMessages(username, sender, rawIds) {
+  const ids = cleanMessageIds(rawIds);
+  if (!ids) return null;
+  const messages = await Message.find({ _id: { $in: ids }, from: username }).lean();
+  const allowedGroups = await groupScopes(messages, username);
+  const allowed = messages.filter(m => !m.groupId || allowedGroups.has(String(m.groupId)));
+  const deletedIds = [];
+  for (const msg of allowed) {
+    const deleted = await Message.deleteOne({ _id: msg._id, from: username });
+    if (!deleted.deletedCount) continue;
+    const messageId = String(msg._id);
+    deletedIds.push(messageId);
+    await emitMessageAction(msg, 'message_deleted', { messageId, hardDelete: true }, sender);
+  }
+  return deletedIds;
+}
+app.post('/api/messages/delete', authenticateJWT, async (req, res) => {
+  try {
+    const deletedIds = await deleteOwnedMessages(req.user.username, req.account, req.body?.messageIds);
+    if (!deletedIds) return res.status(400).json({ error: 'Выберите от 1 до 30 сообщений.' });
+    res.json({ deletedIds });
+  } catch {
+    res.status(503).json({ error: 'Не удалось завершить удаление. Обновите чат и повторите.' });
+  }
+});
+
+// Legacy callers still receive a single message; modern clients get the accepted batch.
 app.post('/api/messages/forward', authenticateJWT, async (req, res) => {
-    const { messageId, to, groupId } = req.body;
-    const orig = await Message.findById(messageId);
-    if (!await canUseMessage(orig, req.user.username)) return res.status(404).json({ error: 'Not found' });
-    if ((!to && !groupId) || (to && groupId)) return res.status(400).json({ error: 'Choose one destination' });
-    if (groupId && !await memberOf(groupId, req.user.username)) return res.status(403).json({ error: 'Forbidden' });
-    const user = await User.findOne({ username: req.user.username });
-    const newMsg = new Message({
-        from: req.user.username,
-        to: to || null,
-        groupId: groupId || null,
-        text: orig.text,
-        imageUrl: orig.imageUrl || null,
-        audioUrl: orig.audioUrl || null,
-        audioDuration: orig.audioDuration || 0,
-        forwardedFrom: orig.from,
-        color: user.color,
-        avatar: user.avatar
-    });
-    await newMsg.save();
-    const populated = newMsg.toObject();
-    if (to) {
-        const recipient = await User.findOne({ username: to });
-        if (recipient?.socketId) io.to(recipient.socketId).emit('private_message', populated);
-        const sender = await User.findOne({ username: req.user.username });
-        if (sender?.socketId) io.to(sender.socketId).emit('private_message', populated);
-        notifyDotWake({ authenticated: req.account, sender: user, recipient,
-          messageId: newMsg._id, persistedFrom: newMsg.from, persistedTo: newMsg.to });
-    } else if (groupId) {
-        io.to(`group:${groupId}`).emit('group_message', populated);
+  try {
+    const { messageId, messageIds, to, groupId } = req.body || {};
+    const batch = messageIds !== undefined;
+    const ids = cleanMessageIds(batch ? messageIds : [messageId]);
+    if (!ids || ((typeof to === 'string' && !!to) === (typeof groupId === 'string' && !!groupId))) {
+      return res.status(400).json({ error: 'Выберите сообщения и один чат.' });
     }
-    res.json(populated);
+    const username = req.user.username;
+    const sender = await User.findOne({ username });
+    const recipient = to === username ? sender : (typeof to === 'string' && to ? await User.findOne({ username: to }) : null);
+    if (to && (!recipient || (to !== username && !(sender.friends.includes(to) && recipient.friends.includes(username))))) {
+      return res.status(403).json({ error: 'Личные пересылки доступны друзьям.' });
+    }
+    if (groupId && !await memberOf(groupId, username)) return res.status(403).json({ error: 'Вы уже не участник этой группы.' });
+    const originals = await Message.find({ _id: { $in: ids }, deleted: false }).lean();
+    const scopes = await groupScopes(originals, username);
+    const invalidOrigin = m => m.groupId ? !scopes.has(String(m.groupId)) : m.from !== username && m.to !== username;
+    if (originals.length !== ids.length || originals.some(invalidOrigin)) return res.status(404).json({ error: 'Одно из выбранных сообщений недоступно.' });
+    const byId = new Map(originals.map(m => [String(m._id), m])), time = Date.now();
+    const created = await Message.insertMany(ids.map((id, i) => {
+      const src = byId.get(id);
+      return {
+        from: username, to: to || null, groupId: groupId || null,
+        text: src.text, imageUrl: src.imageUrl || null, audioUrl: src.audioUrl || null,
+        audioDuration: src.audioDuration || 0, forwardedFrom: src.forwardedFrom || src.from,
+        readBy: [username], timestamp: new Date(time + i), color: sender.color, avatar: sender.avatar
+      };
+    }));
+    const out = created.map(row => row.toObject());
+    for (const row of out) {
+      if (recipient) {
+        io.to([...new Set([sender, recipient].map(u => 'user:' + u._id))]).emit('private_message', row);
+        notifyDotWake({ authenticated: req.account, sender, recipient, messageId: row._id,
+          persistedFrom: row.from, persistedTo: row.to });
+      } else {
+        io.to(`group:${groupId}`).emit('group_message', row);
+      }
+    }
+    res.json(batch ? { messages: out } : out[0]);
+  } catch {
+    res.status(503).json({ error: 'Не удалось подтвердить пересылку. Проверьте чат перед повтором.' });
+  }
 });
 
 // ========== Socket.IO ==========
@@ -978,37 +1113,28 @@ io.on('connection', async (socket) => {
   });
 
   // ===== Редактирование =====
-  socket.on('edit_message', async (data) => {
-    const { messageId, newText } = data;
-    if (!newText?.trim()) return;
-    const message = await Message.findById(messageId);
-    if (!message || message.from !== user.username) return;
-    message.text = newText.trim();
-    message.edited = true;
-    await message.save();
-    const payload = { messageId, newText: message.text };
-    if (message.groupId) {
-      io.to(`group:${message.groupId}`).emit('message_edited', payload);
-    } else {
-      const recipient = await User.findOne({ username: message.to });
-      if (recipient && recipient.socketId) io.to(recipient.socketId).emit('message_edited', payload);
-      socket.emit('message_edited', payload);
-    }
+  socket.on('edit_message', async (data, acknowledge) => {
+    const ack = value => { if (typeof acknowledge === 'function') acknowledge({ ok: value }); };
+    try {
+      const { messageId, newText } = data || {};
+      if (!mongoose.isObjectIdOrHexString(messageId) || typeof newText !== 'string' || !newText.trim()) return ack(false);
+      const message = await Message.findOne({ _id: messageId, from: user.username, deleted: false });
+      if (!message || (message.groupId && !await memberOf(message.groupId, user.username))) return ack(false);
+      message.text = newText.trim();
+      message.edited = true;
+      await message.save();
+      await emitMessageAction(message, 'message_edited', { messageId, newText: message.text }, user);
+      ack(true);
+    } catch { ack(false); }
   });
 
   // ===== Удаление =====
-  socket.on('delete_message', async (data) => {
-    const message = await Message.findById(data.messageId);
-    if (!message || message.from !== user.username) return;
-    const payload = { messageId: String(data.messageId), hardDelete: true };
-    if (message.groupId) {
-      await Message.deleteOne({ _id: data.messageId });
-      io.to(`group:${message.groupId}`).emit('message_deleted', payload);
-    } else {
-      const recipient = await User.findOne({ username: message.to });
-      await Message.deleteOne({ _id: data.messageId });
-      if (recipient && recipient.socketId) io.to(recipient.socketId).emit('message_deleted', payload);
-      socket.emit('message_deleted', payload);
+  socket.on('delete_message', async (data, acknowledge) => {
+    try {
+      const deletedIds = await deleteOwnedMessages(user.username, user, [data?.messageId]);
+      if (typeof acknowledge === 'function') acknowledge({ ok: !!deletedIds?.length });
+    } catch {
+      if (typeof acknowledge === 'function') acknowledge({ ok: false });
     }
   });
 
@@ -1087,7 +1213,14 @@ io.on('connection', async (socket) => {
   });
   
   socket.on('disconnect', async () => {
-    await User.updateOne({ username: user.username }, { online: false, socketId: null, lastSeen: new Date() });
+    const roomMembers=io.sockets.adapter.rooms.get('user:'+user._id);
+    const remaining=roomMembers?.values().next().value;
+    if(remaining){
+      await User.updateOne({username:user.username,socketId:socket.id},{online:true,socketId:remaining});
+      return;
+    }
+    const changed=await User.updateOne({ username:user.username,socketId:socket.id },{online:false,socketId:null,lastSeen:new Date()});
+    if(!changed.modifiedCount)return;
     for (const friend of userDoc.friends) {
       const f = await User.findOne({ username: friend });
       if (f && f.socketId) io.to(f.socketId).emit('friend_status', { username: user.username, online: false, lastSeen: new Date() });
@@ -1196,6 +1329,8 @@ const CommentSchema = new mongoose.Schema({
   text: { type: String, required: true },
   createdAt: { type: Date, default: Date.now }
 });
+PostSchema.index({ channelId: 1, createdAt: -1, _id: -1 });
+CommentSchema.index({ postId: 1, createdAt: 1 });
 const Channel = mongoose.model('Channel', ChannelSchema);
 const Post = mongoose.model('Post', PostSchema);
 const Comment = mongoose.model('Comment', CommentSchema);
@@ -1221,8 +1356,8 @@ app.post('/api/channels/:id/subscribe', authenticateJWT, async (req, res) => {
   res.json({ subscribed: idx === -1, count: ch.subscribers.length });
 });
 app.get('/api/channels/:id/posts', authenticateJWT, async (req, res) => {
-  const posts = await Post.find({ channelId: req.params.id }).sort({ createdAt: 1 }).limit(50);
-  res.json(posts);
+  if (!mongoose.isObjectIdOrHexString(req.params.id)) return res.status(404).json({ error: 'Канал не найден.' });
+  await sendTimeline(req, res, Post, { channelId: req.params.id }, 'createdAt', 50);
 });
 app.post('/api/channels/:id/posts', authenticateJWT, async (req, res) => {
   const ch = await Channel.findById(req.params.id);
@@ -1231,11 +1366,12 @@ app.post('/api/channels/:id/posts', authenticateJWT, async (req, res) => {
   const { text, imageUrl } = req.body;
   const post = new Post({ channelId: ch._id, text: text||'', imageUrl: imageUrl||null });
   await post.save();
-  for (const sub of ch.subscribers) {
-    const u = await User.findOne({ username: sub });
-    if (u && u.socketId) io.to(u.socketId).emit('new_channel_post', { channelId: String(ch._id), channelName: ch.name, post });
-  }
-  res.json(post);
+  const published = { ...post.toObject(), commentCount: 0 };
+  const subscribers = await User.find({ username: { $in: ch.subscribers } }).select('_id').lean();
+  if (subscribers.length) io.to(subscribers.map(u => 'user:' + u._id)).emit('new_channel_post', {
+    channelId: String(ch._id), channelName: ch.name, post: published
+  });
+  res.json(published);
 });
 app.post('/api/posts/:id/like', authenticateJWT, async (req, res) => {
   const post = await Post.findById(req.params.id);

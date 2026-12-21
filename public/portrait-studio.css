@@ -1,0 +1,59 @@
+/* Editorial stamp workshop. Native dialog provides focus trap/inert background. */
+#portraitStudio {
+ margin:auto;position:fixed;inset:0;width:min(460px,calc(100vw - 24px));max-width:100%;
+ padding:0;border:1px solid var(--border-strong,var(--border));border-radius:8px;
+ background:var(--dropdown-bg,var(--bg-sidebar,#292923));color:var(--text-primary,#eee);
+ box-shadow:0 24px 80px #0005;font-family:inherit;line-height:1.35;
+}
+#portraitStudio::backdrop {background:#121410af;}
+#portraitStudio article {display:flex;flex-direction:column;max-height:calc(100dvh - 28px);min-height:0;}
+#portraitStudio header,#portraitStudio footer {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;flex-shrink:0;}
+#portraitStudio header {border-bottom:1px solid var(--border);}
+#portraitStudio h2,#portraitStudio h3 {font-weight:620;letter-spacing:-.04em;margin:2px 0;}
+#portraitStudio h2 {font-size:clamp(23px,6.6vw,32px);}
+#portraitStudio h3 {font-size:clamp(21px,5.6vw,28px);}
+#portraitStudio small {font:600 10px/1.5 ui-monospace,monospace;letter-spacing:.11em;color:var(--text-secondary);}
+#portraitStudio button {font:inherit;color:inherit;cursor:pointer;touch-action:manipulation;}
+#portraitStudio button:focus-visible {outline:2px solid currentColor;outline-offset:1px;}
+#portraitStudio .pt-close {font-size:24px;width:44px;height:44px;line-height:1;background:transparent;border:1px solid var(--border);border-radius:50%;padding:0;}
+#portraitStudio .pt-scroll {overflow:auto;overscroll-behavior:contain;min-height:0;padding:13px 18px 0;}
+#portraitStudio .pt-stage {display:flex;align-items:center;gap:18px;margin:0 0 16px;padding:8px 0;min-width:0;}
+#portraitStudio .pt-stage img {width:clamp(76px,25vw,120px);height:auto;aspect-ratio:1;object-fit:cover;border-radius:50%;}
+#portraitStudio .pt-stage span,#portraitStudio .pt-info {font:inherit;font-size:12px;color:var(--text-secondary);}
+#portraitStudio .pt-tabs {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-block:1px solid var(--border);margin-bottom:10px;}
+#portraitStudio .pt-tabs button {padding:8px 2px;min-height:44px;background:transparent;border:0;border-bottom:3px solid transparent;color:var(--text-secondary);font-size:14px;}
+#portraitStudio .pt-tabs button[aria-pressed=true] {border-bottom-color:currentColor;font-weight:700;color:var(--text-primary);}
+#portraitStudio .pt-grid {display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;}
+#portraitStudio .pt-choice {min-width:0;display:grid;align-content:center;justify-items:center;gap:4px;
+ background:transparent;border:1px solid transparent;border-radius:4px;padding:5px 1px;color:var(--text-secondary);min-height:54px;}
+#portraitStudio .pt-choice[aria-pressed=true] {border-color:currentColor;background:var(--glass-card);color:var(--text-primary);}
+#portraitStudio .pt-choice:hover {background:var(--glass-card);}
+#portraitStudio .pt-choice img {width:min(100%,42px);height:auto;aspect-ratio:1;}
+#portraitStudio .pt-choice span {width:100%;font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:-.02em;}
+#portraitStudio .pt-info {margin:10px 0;min-height:1.4em;}
+#portraitStudio footer {border-top:1px solid var(--border);padding-bottom:max(12px,env(safe-area-inset-bottom));}
+#portraitStudio footer button {border:1px solid var(--border-strong,var(--border));border-radius:4px;min-height:44px;padding:8px 14px;font-weight:640;font-size:14px;}
+#portraitStudio .pt-save {background:var(--text-primary);color:var(--bg-sidebar,var(--glass-sidebar));}
+#portraitStudio .pt-upload {background:transparent;}
+#portraitStudio button:disabled {opacity:.55;}
+#settingsAvatar,#opAvatar {padding:0;cursor:pointer;}
+#settingsAvatar {border:1px solid var(--border);}
+#settingsAvatar:focus-visible,#opAvatar:focus-visible {outline:2px solid var(--accent);outline-offset:3px;}
+@media(max-height:520px){#portraitStudio article {max-height:calc(100dvh - 12px);}#portraitStudio header,#portraitStudio footer {padding-block:5px;}#portraitStudio .pt-stage {margin:0 0 4px;padding:0;}#portraitStudio .pt-stage img {width:68px;}}
+#portraitStudio #portraitLegacy:not([hidden]) {display:grid;place-items:center;width:clamp(76px,25vw,120px);aspect-ratio:1;border:1px solid var(--border);border-radius:50%;font-size:42px;}
+#portraitStudio .pt-stage [hidden] {display:none!important;}
+#avatarCropperOverlay {margin:auto;position:fixed;inset:0;width:min(365px,calc(100vw - 24px));max-height:calc(100dvh - 16px);border:1px solid var(--border-strong,var(--border));padding:0;border-radius:8px;overflow:auto;background:var(--dropdown-bg,var(--bg-sidebar,#292923));color:var(--text-primary,#eee);font-family:inherit;}
+#avatarCropperOverlay::backdrop {background:#121410af;}
+#avatarCropperOverlay section {display:grid;gap:8px;padding:14px;}
+#avatarCropperOverlay small {color:var(--text-secondary);font:600 10px/1.5 ui-monospace,monospace;letter-spacing:.1em;}
+#avatarCropperOverlay h2 {margin:0;font:600 24px/1.25 inherit;letter-spacing:-.03em;}
+#cropViewport {margin:auto;position:relative;width:min(100%,52dvh);aspect-ratio:1;overflow:hidden;background:#171716;border-radius:3px;cursor:grab;touch-action:none;user-select:none;}
+#cropViewport:active {cursor:grabbing;}
+#cropViewport canvas,#cropViewport i {position:absolute;inset:0;width:100%;height:100%;}
+#cropViewport i {border-radius:50%;box-shadow:0 0 0 100vmax #0008;pointer-events:none;}
+#avatarCropperOverlay input {width:100%;accent-color:var(--accent);height:32px;}
+#avatarCropperOverlay label {font-size:13px;font-weight:600;}
+#avatarCropperOverlay footer {display:flex;gap:8px;}
+#avatarCropperOverlay button {flex:1;min-height:44px;background:transparent;color:inherit;padding:5px;border:1px solid var(--border-strong,var(--border));border-radius:4px;font:inherit;}
+#avatarCropperOverlay #cropApply {background:var(--text-primary);color:var(--bg-sidebar,var(--glass-sidebar));}
+#avatarCropperOverlay :focus-visible {outline:2px solid var(--accent);outline-offset:1px;}

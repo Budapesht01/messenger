@@ -14,7 +14,6 @@ let currentUser = null;
 let currentChat = null;
 let currentGroupId = null;
 let typingTimeout;
-let messagesContainer;
 let replyingTo = null;
 let unreadCounts = {};
 
@@ -230,9 +229,12 @@ function loginSuccess(token, user) {
     }
 }
 
-function logout() {
+function logout(options = {}) {
+    document.getElementById('accountPass')?.close();
+    document.getElementById('portraitStudio')?.close();
+    document.getElementById('avatarCropperOverlay')?.close();
     resetDmNotices();
-    localStorage.removeItem('token'); localStorage.removeItem('user');
+    if (!options.keepUpdatedSession) { localStorage.removeItem('token'); localStorage.removeItem('user'); }
     if (socket) socket.disconnect();
     authDiv.style.display = 'flex'; chatDiv.style.display = 'none';
     currentUser = null; currentChat = null; currentGroupId = null; currentChannelId = null;
@@ -252,9 +254,11 @@ function logout() {
 function initSocket(token) {
     socket = io({ auth: { token } });
     socket.on('connect', () => console.log('connected'));
-    socket.on('session_revoked', () => {
-        logout();
-        showError('Пароль изменён. Войдите с новым паролем.');
+    socket.on('session_revoked', data => {
+        // A sibling tab may already have stored a replacement token. Do not clear it.
+        const liveToken = socket.auth?.token;
+        logout({keepUpdatedSession: !!(liveToken && localStorage.getItem('token') !== liveToken)});
+        showError(data?.reason === 'other_sessions'?'Сеанс завершён. Войдите снова.':'Пароль изменён. Войдите с новым паролем.');
     });
     socket.on('connect_error', err => {
         if (['Invalid token', 'Token revoked', 'User not found'].includes(err.message)) {
@@ -304,7 +308,7 @@ function initSocket(token) {
                 if (!badge) { badge = document.createElement('span'); badge.className = 'unread-badge'; groupEl.appendChild(badge); }
                 badge.innerText = (parseInt(badge.innerText) || 0) + 1;
             }
-            showNotification(`💬 Сообщение в группе`);
+            if(!mutedGroups.has(String(msg.groupId)))showNotification('Новое сообщение в группе');
         }
         notify();
     });
@@ -313,6 +317,7 @@ function initSocket(token) {
         reviseDmNotice(data.messageId, data.newText);
         const el = document.querySelector(`.message[data-id="${data.messageId}"]`);
         if (!el) return;
+        if(el.meshtItem)el.meshtItem.text=data.newText;
         const t = el.querySelector('.message-text');
         if (t) t.innerHTML = formatText(data.newText);
         if (!el.querySelector('.edited-badge')) {
@@ -328,7 +333,12 @@ function initSocket(token) {
         const el = document.querySelector(`.message[data-id="${data.messageId}"]`);
         if (!el) return;
         if (data.hardDelete) {
+            const prev=el.previousElementSibling, next=el.nextElementSibling;
             el.remove();
+            if(prev?.classList.contains('date-separator') && (!next||next.classList.contains('date-separator')))prev.remove();
+            if(!deletingSelection && selectedMessages.delete(data.messageId)){
+                if(selectedMessages.size)showSelectBar();else cancelSelect();
+            }
         } else {
             const t = el.querySelector('.message-text');
             if (t) t.innerHTML = '<em class="deleted-text">Сообщение удалено</em>';
@@ -407,12 +417,11 @@ function initSocket(token) {
 
     socket.on('new_channel_post', (data) => {
         if (currentChannelId && String(data.channelId) === String(currentChannelId)) {
-            const list = document.getElementById('channelPostsList');
-            if (list) { renderPost(data.post, list); list.scrollTop = list.scrollHeight; }
+            appendChannelPost(data.post);
         }
         // Badge + notification if not in this channel
         if (!currentChannelId || String(data.channelId) !== String(currentChannelId)) {
-            showNotification(`📢 ${data.channelName}: новый пост`);
+            if(!isChannelMuted(data.channelId))showNotification('Новая публикация в канале');
             const chEl = document.querySelector(`.channel-item[data-id="${data.channelId}"]`);
             if (chEl) {
                 let badge = chEl.querySelector('.unread-badge');
@@ -505,6 +514,7 @@ function sendMessage() {
     const input = document.getElementById('messageInput');
     const text = input.value.trim();
     if (!text) return;
+    if (!socket?.connected) return showToast('Нет соединения. Черновик остался в поле.', true);
     const replyData = replyingTo ? { messageId: replyingTo.id, from: replyingTo.from, text: replyingTo.text } : null;
     if (currentGroupId) {
         socket.emit('send_group_message', { groupId: currentGroupId, text, replyTo: replyData });
@@ -515,20 +525,27 @@ function sendMessage() {
     clearReply();
 }
 
+let photoUploading=false;
 async function sendImage(file) {
-    const formData = new FormData();
-    formData.append('image', file);
-    const token = localStorage.getItem('token');
-    const res = await fetch('/api/upload', { method: 'POST', headers: { 'Authorization': `Bearer ${token}` }, body: formData });
-    if (!res.ok) return alert('Ошибка загрузки');
-    const data = await res.json();
-    const replyData = replyingTo ? { messageId: replyingTo.id, from: replyingTo.from, text: replyingTo.text } : null;
-    if (currentGroupId) {
-        socket.emit('send_group_message', { groupId: currentGroupId, text: '', imageUrl: data.imageUrl, replyTo: replyData });
-    } else if (currentChat) {
-        socket.emit('send_message', { to: currentChat, text: '', imageUrl: data.imageUrl, replyTo: replyData });
-    }
-    clearReply();
+    if(photoUploading)return showToast('Дождитесь окончания загрузки фотографии.',true);
+    if(file.size>10*1024*1024)return showToast('Фото должно быть меньше 10 МиБ.',true);
+    const account=currentUser?.username, groupId=currentGroupId, to=currentChat;
+    if(!account || (!groupId && !to) || !socket?.connected)return showToast('Откройте чат и проверьте соединение.',true);
+    const replyData=replyingTo?{messageId:replyingTo.id,from:replyingTo.from,text:replyingTo.text}:null;
+    const formData=new FormData();formData.append('image',file);
+    photoUploading=true;showToast('Загружаем фото…');
+    try{
+        const res=await fetch('/api/upload',{method:'POST',headers:{Authorization:'Bearer '+localStorage.getItem('token')},body:formData});
+        const data=await res.json();
+        if(!res.ok)throw Error(data.error||'Не удалось загрузить фото.');
+        if(account!==currentUser?.username)return;
+        if(!socket?.connected)throw Error('Соединение прервано. Фото не отправлено.');
+        if(groupId)socket.emit('send_group_message',{groupId,text:'',imageUrl:data.imageUrl,replyTo:replyData});
+        else socket.emit('send_message',{to,text:'',imageUrl:data.imageUrl,replyTo:replyData});
+        if(groupId===currentGroupId&&to===currentChat)clearReply();
+        else showToast('Фото отправлено в чат, из которого началась загрузка.');
+    }catch(error){showToast(error.message==='Failed to fetch'?'Нет соединения. Фото не отправлено.':error.message,true);}
+    finally{photoUploading=false;}
 }
 
 function setReply(id, from, text) {
@@ -608,7 +625,7 @@ async function apiFetch(url, options = {}) {
         headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json', ...(options.headers || {}) }
     });
     if (res.status === 401 || res.status === 403) {
-        const data = await res.json().catch(() => ({}));
+        const data = await res.clone().json().catch(() => ({}));
         if (data.error?.includes('revoked') || data.error?.includes('expired')) {
             logout();
             return null;
@@ -684,13 +701,19 @@ function renderReactionBar(bar, reactions, messageId) {
     });
 }
 
-function addMessageToChat(msg) {
-    const container = messagesContainer || document.getElementById('messages');
-    messagesContainer = container;
+function addMessageToChat(msg, { target=null, historical=false }={}) {
+    const container=target||document.getElementById('messages');
+    if(!historical)container.querySelector('.mesht-no-history')?.remove();
+    if(!historical && currentTimeline?.loadingFirst)currentTimeline.live.set(String(msg._id),msg);
+    if(!historical && container.querySelector(`.message[data-id="${msg._id}"]`))return;
+    const follow=!historical && (nearTimelineBottom(container)||msg.from===currentUser?.username);
     const isOwn = msg.from === currentUser.username;
     const div = document.createElement('div');
     div.className = `message ${isOwn ? 'own' : 'other'}`;
     div.setAttribute('data-id', msg._id);
+    div.meshtItem=msg;
+    const when=new Date(msg.createdAt||msg.timestamp||Date.now());
+    div.dataset.day=when.toDateString();
     const _isReadByOther = msg.readBy && currentChat && msg.readBy.includes(currentChat);
     div.setAttribute('data-read', _isReadByOther ? 'true' : 'false');
     const color = msg.color || '#6ab0f3';
@@ -802,45 +825,132 @@ function addMessageToChat(msg) {
     bubble.tabIndex = 0;
     bubble.setAttribute('aria-keyshortcuts', 'Shift+F10');
     bubble.addEventListener('keydown', e => {
+        if(selectMode && (e.key===' '||e.key==='Enter') && e.target===bubble){e.preventDefault();toggleSelectMode(msg._id);return;}
         if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
             e.preventDefault();
             openMsgMenu(msg, div, isOwn, e);
             document.querySelector('#msgContextMenu button')?.focus();
         }
     });
-    bubble.addEventListener('contextmenu', (e) => {
-        e.preventDefault();
-        openMsgMenu(msg, div, isOwn, e);
+    bubble.addEventListener('contextmenu', e=>{
+        e.preventDefault();openMsgMenu(msg,div,isOwn,e);
     });
-    bubble.addEventListener('click', (e) => {
-        if (selectMode) { e.stopPropagation(); toggleSelectMode(msg._id); }
+    let hold, origin, suppressUntil=0;
+    const cancelHold=()=>{clearTimeout(hold);origin=null;};
+    bubble.addEventListener('pointerdown', e=>{
+        suppressUntil=0;
+        if(e.pointerType!=='touch'||selectMode)return;
+        origin={x:e.clientX,y:e.clientY};
+        hold=setTimeout(()=>{
+            if(!bubble.isConnected)return;
+            suppressUntil=Date.now()+650;openMsgMenu(msg,div,isOwn,e);
+        },450);
     });
+    bubble.addEventListener('pointermove', e=>{if(origin&&Math.hypot(e.clientX-origin.x,e.clientY-origin.y)>9)cancelHold();});
+    for(const ev of ['pointerup','pointercancel','pointerleave'])bubble.addEventListener(ev,cancelHold);
+    bubble.addEventListener('click',e=>{
+        if(Date.now()<suppressUntil){e.preventDefault();e.stopImmediatePropagation();}
+        else if(selectMode){e.preventDefault();e.stopImmediatePropagation();toggleSelectMode(msg._id);}
+    },true);
+    const before=container.lastElementChild;
+    if(before?.dataset.day!==div.dataset.day)container.append(dateSeparator(when));
     container.appendChild(div);
-    // Slide-in animation only for new messages (not history load)
-    if (!div._isHistory) {
-        requestAnimationFrame(() => div.classList.add('animate-in'));
-        setTimeout(() => div.classList.remove('animate-in'), 400);
+    if(!historical){
+        requestAnimationFrame(()=>div.classList.add('animate-in'));
+        setTimeout(()=>div.classList.remove('animate-in'),400);
+        if(follow)container.scrollTop=container.scrollHeight;
     }
-    container.scrollTop = container.scrollHeight;
+    return div;
 }
-
-function renderMessages(messages) {
-    messagesContainer = document.getElementById('messages');
-    messagesContainer.innerHTML = '';
-    let lastDate = null;
-    messages.forEach(msg => {
-        // Date separator
-        const msgDate = new Date(msg.createdAt || msg.timestamp || Date.now());
-        const dateKey = msgDate.toDateString();
-        if (dateKey !== lastDate) {
-            lastDate = dateKey;
-            const sep = document.createElement('div');
-            sep.className = 'date-separator';
-            sep.innerHTML = `<span>${formatDateLabel(msgDate)}</span>`;
-            messagesContainer.appendChild(sep);
+function dateSeparator(time) {
+    const sep=document.createElement('div'), label=document.createElement('span');
+    sep.className='date-separator';label.textContent=formatDateLabel(time);sep.append(label);
+    return sep;
+}
+function resetMessageActions(){
+    closeMsgMenu();closeForwardPanel(false);cancelSelect();
+    if(editingMsgId)cancelInlineEdit();else clearReply();
+    document.getElementById('deleteMsgModal')?.classList.remove('open');
+}
+let currentTimeline=null;
+const nearTimelineBottom=el=>el.scrollHeight-el.scrollTop-el.clientHeight<80;
+function endTimeline(){
+    if(!currentTimeline)return;
+    const prev=currentTimeline;currentTimeline=null;
+    prev.views?.disconnect();prev.controller.abort();prev.list.replaceChildren();
+}
+function beginTimeline(kind,key){
+    endTimeline();
+    const list=document.getElementById(kind==='channel'?'channelPostsList':'messages');
+    list.replaceChildren();
+    const path=kind==='channel'?'/api/channels/'+encodeURIComponent(key)+'/posts?page=1'
+        :kind==='group'?'/api/groups/'+encodeURIComponent(key)+'/messages?page=1'
+        :'/api/messages?page=1&with='+encodeURIComponent(key);
+    const state={kind,key,path,list,controller:new AbortController(),live:new Map(),loadingFirst:true,busy:false};
+    currentTimeline=state;
+    return readTimelinePage(state);
+}
+function appendChannelPost(post){
+    const state=currentTimeline, list=document.getElementById('channelPostsList');
+    if(state?.kind==='channel'&&state.loadingFirst)state.live.set(String(post._id),post);
+    if(list.querySelector(`.channel-post[data-id="${post._id}"]`))return;
+    list.querySelector('.mesht-no-history')?.remove();
+    const follow=nearTimelineBottom(list)||currentChannelOwner===currentUser?.username;
+    renderPost(post,list);
+    if(follow)list.scrollTop=list.scrollHeight;
+}
+async function readTimelinePage(state,before){
+    if(state.busy||currentTimeline!==state)return;
+    const {list,controller,kind}=state;
+    const isPost=kind==='channel';
+    state.busy=true;
+    const button=document.createElement('button');button.type='button';button.className='secondary-btn mesht-history-more';
+    button.disabled=true;button.textContent='Загружаем…';
+    list.querySelector('.mesht-history-more')?.remove();list.prepend(button);
+    try {
+        const res=await apiFetch(state.path+(before?'&before='+encodeURIComponent(before):''),{signal:controller.signal});
+        if(!res?.ok)throw Error();
+        const data=await res.json();
+        if(currentTimeline!==state||!Array.isArray(data.items))return;
+        const fragment=document.createDocumentFragment(), order=isPost?'createdAt':'timestamp';
+        let items=data.items;
+        if(!before){
+            const hydrated=new Map(items.map(item=>[String(item._id),item]));
+            for(const [id,item] of state.live)if(!hydrated.has(id))hydrated.set(id,item);
+            items=[...hydrated.values()].sort((a,b)=>new Date(a[order])-new Date(b[order])||String(a._id).localeCompare(String(b._id)));
+            state.loadingFirst=false;state.live.clear();
+            list.replaceChildren(button);
         }
-        addMessageToChat(msg);
-    });
+        const selector=isPost?'.channel-post':'.message';
+        const oldest=list.querySelector(selector);
+        const offset=oldest?.getBoundingClientRect().top;
+        const existing=new Set([...list.querySelectorAll(selector)].map(e=>e.dataset.id));
+        for(const item of items) {
+            if(existing.has(String(item._id)))continue;
+            if(isPost)renderPost(item,fragment,{historical:true});
+            else addMessageToChat(item,{target:fragment,historical:true});
+        }
+        if(!isPost && oldest && fragment.lastElementChild?.dataset.day===oldest.dataset.day && oldest.previousElementSibling?.classList.contains('date-separator'))oldest.previousElementSibling.remove();
+        button.after(fragment);
+        if(data.nextBefore){
+            button.disabled=false;button.textContent=isPost?'Показать предыдущие публикации':'Показать более ранние сообщения';
+            button.onclick=()=>readTimelinePage(state,data.nextBefore);
+        } else button.remove();
+        if(before&&oldest){
+            list.scrollTop+=oldest.getBoundingClientRect().top-offset;
+        }else if(!before){
+            list.scrollTop=list.scrollHeight;
+            if(!list.querySelector(selector)){
+                const empty=document.createElement('p');empty.className='mesht-no-history';
+                empty.textContent=isPost?'В этом канале пока нет публикаций.':'Здесь пока нет сообщений.';list.append(empty);
+            }
+        }
+        if(!isPost&&kind==='dm')updateReadStatusInCurrentChat();
+    }catch(error){
+        if(error.name==='AbortError'||currentTimeline!==state)return;
+        button.disabled=false;button.textContent='Не удалось загрузить. Повторить';
+        button.onclick=()=>readTimelinePage(state,before);
+    }finally{state.busy=false;}
 }
 
 function formatDateLabel(date) {
@@ -876,10 +986,10 @@ function openMsgMenu(msg, msgDiv, isOwn, e) {
     items.push({ icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><polyline points="9,14 4,9 9,4"/><path d="M20 20v-7a4 4 0 00-4-4H4"/></svg>`, label: 'Ответить', action: () => { closeMsgMenu(); setReply(msg._id, msg.from, msg.text); }});
     items.push({ icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><circle cx="12" cy="12" r="10"/><path d="M8 13s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>`, label: 'Реакция', action: () => { closeMsgMenu(); openReactionPicker(msg._id, msgDiv.querySelector('.message-bubble')); }});
     items.push({ icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><line x1="12" y1="17" x2="12" y2="22"/><path d="M5 17h14v-1.76a2 2 0 00-1.11-1.79l-1.78-.9A2 2 0 0115 10.76V6h1a2 2 0 000-4H8a2 2 0 000 4h1v4.76a2 2 0 01-1.11 1.79l-1.78.9A2 2 0 005 15.24V17z"/></svg>`, label: msg.pinned ? 'Открепить' : 'Закрепить', action: () => { closeMsgMenu(); togglePin(msg._id); }});
-    items.push({ icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><polyline points="15,10 20,15 15,20"/><path d="M4 4v7a4 4 0 004 4h12"/></svg>`, label: 'Переслать', action: () => { closeMsgMenu(); openForwardModal(msg._id); }});
+    items.push({ icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><polyline points="15,10 20,15 15,20"/><path d="M4 4v7a4 4 0 004 4h12"/></svg>`, label: 'Переслать', action: () => { closeMsgMenu(); openForwardModal(msg._id,msgDiv.querySelector('.message-bubble')); }});
     if (msg.text) items.push({ icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><rect x="9" y="2" width="6" height="4" rx="1"/><path d="M16 4h2a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2h2"/></svg>`, label: 'Копировать текст', action: () => { closeMsgMenu(); navigator.clipboard.writeText(msg.text); }});
     items.push({ icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><polyline points="20,6 9,17 4,12"/></svg>`, label: 'Выделить', action: () => { closeMsgMenu(); toggleSelectMode(msg._id); }});
-    if (isOwn && msg.text) items.push({ icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>`, label: 'Редактировать', action: () => { closeMsgMenu(); openEditModal(msg); }});
+    if (isOwn && msg.text) items.push({ icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>`, label: 'Редактировать', action: () => { closeMsgMenu(); startInlineEdit(msg); }});
     if (isOwn) items.push({ icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><polyline points="3,6 5,6 21,6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 011-1h4a1 1 0 011 1v2"/></svg>`, label: 'Удалить', danger: true, action: () => { closeMsgMenu(); openDeleteModal(msg._id); }});
 }
 
@@ -1016,119 +1126,164 @@ async function togglePin(msgId) {
 }
 
 // Пересылка
-let forwardMsgId = null;
-
-function openForwardModal(msgId) {
-    forwardMsgId = msgId;
-    let panel = document.getElementById('forwardPanel');
-    if (!panel) {
-        panel = document.createElement('div');
-        panel.id = 'forwardPanel';
-        panel.className = 'forward-panel';
-        panel.innerHTML = `
-            <div class="forward-panel-header">
-                <button class="forward-panel-close" onclick="closeForwardPanel()">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-                </button>
-                <span>Переслать кому</span>
-            </div>
-            <div id="forwardFriendList" class="forward-panel-list"></div>`;
-        document.querySelector('.main').appendChild(panel);
-    } else {
-        document.getElementById('forwardFriendList').innerHTML = '';
-    }
-    buildForwardList();
-    panel.classList.add('open');
-    document.getElementById('forwardOverlay')?.remove();
+const MAX_SELECTED_MESSAGES = 30;
+const selectionText = n => new Intl.NumberFormat('ru').format(n);
+let forwardState = null, selectedMessages = new Set(), selectMode = false, deletingSelection = false;
+function selectionInOrder() {
+    return [...document.querySelectorAll('#messages .message[data-id]')]
+        .map(row => row.dataset.id).filter(id => selectedMessages.has(id));
+}
+function openForwardModal(idOrIds, opener=document.activeElement) {
+    closeForwardPanel(false);
+    const messageIds = Array.isArray(idOrIds) ? idOrIds : [idOrIds];
+    const panel = document.createElement('section');
+    panel.id = 'forwardPanel'; panel.className = 'forward-panel open mesht-forward';
+    panel.setAttribute('role','dialog'); panel.setAttribute('aria-modal','true');
+    panel.setAttribute('aria-labelledby','forwardDialogTitle');
+    panel.innerHTML = `<header class="forward-panel-header">
+        <button type="button" class="forward-panel-close" aria-label="Закрыть пересылку">×</button>
+        <div><h2 id="forwardDialogTitle">Переслать</h2><p>Выбрано: ${selectionText(messageIds.length)}</p></div>
+        </header><div class="mesht-forward-controls">
+        <input type="search" aria-label="Найти чат" placeholder="Поиск по чатам" autocomplete="off">
+        <p class="mesht-flow-status" role="status" aria-live="polite">Загрузка чатов…</p>
+        </div><div id="forwardFriendList" class="forward-panel-list"></div>`;
     const overlay = document.createElement('div');
-    overlay.id = 'forwardOverlay';
-    overlay.className = 'forward-overlay';
-    overlay.onclick = closeForwardPanel;
-    document.querySelector('.main').appendChild(overlay);
-}
-
-function closeForwardPanel() {
-    document.getElementById('forwardPanel')?.classList.remove('open');
-    document.getElementById('forwardOverlay')?.remove();
-}
-
-async function buildForwardList() {
-    const token = localStorage.getItem('token');
-    const res = await fetch('/api/friends', { headers: { Authorization: 'Bearer ' + token } });
-    if (!res.ok) return;
-    const friends = await res.json();
-    const list = document.getElementById('forwardFriendList');
-    list.innerHTML = '';
-    friends.forEach(f => {
-        const btn = document.createElement('button');
-        btn.className = 'forward-friend-btn';
-        btn.innerHTML = `<span class="forward-friend-avatar">${f.avatar || '😀'}</span><span style="color:${f.color||'inherit'}">${escapeHtml(f.username)}</span>`;
-        btn.onclick = async () => {
-            const t = localStorage.getItem('token');
-            const fwdRes = await fetch('/api/messages/forward', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t }, body: JSON.stringify({ messageId: forwardMsgId, to: f.username }) });
-if (fwdRes.ok) {
-    const fwdMsg = await fwdRes.json();
-    if (currentChat === f.username) addMessageToChat(fwdMsg);
-}
-closeForwardPanel();
-        };
-        list.appendChild(btn);
+    overlay.id='forwardOverlay'; overlay.className='forward-overlay';
+    const query=panel.querySelector('input'), state={panel,overlay,query,messageIds,opener,busy:false};
+    forwardState=state;
+    overlay.addEventListener('click',()=>closeForwardPanel());
+    panel.querySelector('.forward-panel-close').addEventListener('click',()=>closeForwardPanel());
+    panel.addEventListener('keydown',e=>{
+        if(e.key==='Escape'){ e.stopPropagation(); closeForwardPanel(); }
+        if(e.key==='Tab'){
+            const controls=[...panel.querySelectorAll('button:not(:disabled), input:not(:disabled)')].filter(el=>!el.hidden);
+            if(!controls.length)return;
+            if(e.shiftKey && document.activeElement===controls[0]){e.preventDefault();controls.at(-1).focus();}
+            else if(!e.shiftKey && document.activeElement===controls.at(-1)){e.preventDefault();controls[0].focus();}
+        }
     });
+    document.querySelector('.main').append(overlay,panel);
+    // Focusing a close button opens this sheet without triggering the phone keyboard.
+    panel.querySelector('.forward-panel-close').focus();
+    buildForwardList(state);
 }
-let selectedMessages = new Set();
-let selectMode = false;
-
-function toggleSelectMode(msgId) {
-    selectMode = true;
-    const el = document.querySelector(`.message[data-id="${msgId}"]`);
-    if (selectedMessages.has(msgId)) {
-        selectedMessages.delete(msgId);
-        if (el) el.classList.remove('selected-msg');
-        if (selectedMessages.size === 0) { cancelSelect(); return; }
-    } else {
-        selectedMessages.add(msgId);
-        if (el) el.classList.add('selected-msg');
+function closeForwardPanel(restore = true) {
+    const state=forwardState;
+    if(!state || (state.busy && restore))return;
+    forwardState=null;
+    state.panel.remove();state.overlay.remove();
+    if(restore && state.opener?.isConnected)state.opener.focus();
+}
+async function buildForwardList(state) {
+    const list=state.panel.querySelector('#forwardFriendList'), status=state.panel.querySelector('[role=status]');
+    try {
+        const responses=await Promise.all([apiFetch('/api/friends'),apiFetch('/api/groups')]);
+        if(responses.some(res=>!res?.ok))throw Error();
+        const [friends,groups]=await Promise.all(responses.map(res=>res.json()));
+        if(forwardState!==state)return;
+        const rooms=[
+            {name:'Избранное',hint:'Личный архив', avatar:currentUser.avatar, to:currentUser.username},
+            ...friends.map(f=>({name:f.displayName||f.username,hint:'@'+f.username,avatar:f.avatar,to:f.username})),
+            ...groups.map(g=>({name:g.name,hint:'Группа',avatar:g.avatar||'◈',groupId:g._id}))
+        ];
+        for (const room of rooms) {
+            const btn=document.createElement('button'); btn.type='button'; btn.className='forward-friend-btn';
+            const avatar=document.createElement('span');avatar.className='forward-friend-avatar';
+            avatar.innerHTML=renderAvatar(room.avatar,32);avatar.setAttribute('aria-hidden','true');
+            const desc=document.createElement('span'), name=document.createElement('strong'), hint=document.createElement('small');
+            name.textContent=room.name;hint.textContent=room.hint;desc.append(name,hint);btn.append(avatar,desc);
+            btn.dataset.search = (room.name+' '+room.hint).toLocaleLowerCase();
+            btn.addEventListener('click', async () => {
+                if(state.busy || forwardState!==state)return;
+                state.busy=true;state.query.disabled=true;
+                const btns=[...state.panel.querySelectorAll('button')];btns.forEach(b=>b.disabled=true);
+                status.textContent='Пересылаем…';status.classList.remove('error');
+                try {
+                    const res=await apiFetch('/api/messages/forward',{method:'POST',signal:AbortSignal.timeout(15000),body:JSON.stringify({
+                        messageIds:state.messageIds, ...(room.groupId ? {groupId:room.groupId} : {to:room.to})
+                    })});
+                    const data=await res?.json().catch(()=>({}));
+                    if(forwardState!==state)return;
+                    if(!res?.ok || data?.messages?.length!==state.messageIds.length)throw Error(data?.error||'Пересылка не подтверждена. Проверьте чат.');
+                    state.busy=false;closeForwardPanel();cancelSelect();
+                    showToast('Переслано: '+data.messages.length+' · '+room.name);
+                } catch (error) {
+                    if(forwardState!==state)return;
+                    state.busy=false;state.query.disabled=false;btns.forEach(b=>b.disabled=false);
+                    status.textContent=['TimeoutError','TypeError'].includes(error.name)?'Ответ не получен. Проверьте чат перед повтором.':error.message || 'Не удалось переслать.';
+                    status.classList.add('error');
+                    btn.focus();
+                }
+            });
+            list.append(btn);
+        }
+        status.textContent='';
+        state.query.addEventListener('input',()=>{
+            const term=state.query.value.trim().toLocaleLowerCase(); let count=0;
+            for(const btn of list.children){btn.hidden=!btn.dataset.search.includes(term);if(!btn.hidden)count++;}
+            status.textContent=count?'':'Подходящих чатов нет.';
+        });
+    } catch {
+        if(forwardState!==state)return;
+        status.textContent='Не удалось загрузить список чатов. Закройте окно и откройте снова.';
+        status.classList.add('error');
     }
-    showSelectBar();
 }
-
+function toggleSelectMode(id) {
+    const el = document.querySelector(`.message[data-id="${id}"]`);
+    if(!el || deletingSelection)return;
+    const bubble = el.querySelector('.message-bubble');
+    if(selectedMessages.has(id)) {
+        selectedMessages.delete(id);el.classList.remove('selected-msg');
+        bubble?.setAttribute('aria-label','Не выбрано');
+    } else {
+        if(selectedMessages.size>=MAX_SELECTED_MESSAGES)return showToast('За один раз можно выбрать до 30 сообщений.', true);
+        selectedMessages.add(id);el.classList.add('selected-msg');
+        bubble?.setAttribute('aria-label','Выбрано');
+    }
+    selectMode=selectedMessages.size>0;
+    if(selectMode)showSelectBar();else cancelSelect();
+}
 function showSelectBar() {
     let bar = document.getElementById('selectBar');
-    if (!bar) {
-        bar = document.createElement('div');
-        bar.id = 'selectBar';
-        bar.className = 'select-bar';
-bar.innerHTML = `<span id="selectCount">1 сообщ.</span><div style="display:flex;gap:8px"><button onclick="forwardSelected()">Переслать</button><button onclick="deleteSelected()" style="color:var(--danger,#f36a6a)">Удалить</button><button onclick="cancelSelect()">✕</button></div>`;        document.querySelector('.main').appendChild(bar);
+    if(!bar) {
+        bar=document.createElement('div');bar.id='selectBar';bar.className='select-bar mesht-select-bar';
+        bar.setAttribute('aria-label','Действия с выбранными сообщениями');
+        bar.innerHTML=`<span id="selectCount" role="status"></span>
+            <div class="mesht-select-actions"><button type="button" onclick="forwardSelected()">Переслать</button>
+            <button type="button" data-delete-selection onclick="deleteSelected()">Удалить</button>
+            <button type="button" aria-label="Снять выделение" onclick="cancelSelect()">×</button></div>`;
+        document.getElementById('inputArea').before(bar);
     }
-    document.getElementById('selectCount').innerText = `${selectedMessages.size} сообщ.`;
+    document.getElementById('selectCount').textContent='Выбрано: '+selectedMessages.size;
+    const button=bar.querySelector('[data-delete-selection]');
+    const onlyOwn=selectionInOrder().every(id=>document.querySelector(`.message.own[data-id="${id}"]`));
+    button.disabled=deletingSelection||!onlyOwn;
+    button.title=onlyOwn?'Удалить свои сообщения у участников':'Удалять можно только свои сообщения';
 }
-
 function cancelSelect() {
-    selectMode = false;
-    selectedMessages.clear();
-    document.querySelectorAll('.selected-msg').forEach(el => el.classList.remove('selected-msg'));
+    selectMode=false;selectedMessages.clear();
+    document.querySelectorAll('.selected-msg').forEach(el=>{
+        el.classList.remove('selected-msg');el.querySelector('.message-bubble')?.removeAttribute('aria-label');
+    });
     document.getElementById('selectBar')?.remove();
 }
-
-async function deleteSelected() {
-    const token = localStorage.getItem('token');
-    for (const id of selectedMessages) {
-        await fetch(`/api/messages/${id}`, { method: 'DELETE', headers: { Authorization: 'Bearer ' + token } });
-        document.querySelector(`.message[data-id="${id}"]`)?.remove();
-    }
-    cancelSelect();
+function deleteSelected() {
+    const ids=selectionInOrder();
+    if(deletingSelection || !ids.length)return;
+    if(ids.some(id=>!document.querySelector(`.message.own[data-id="${id}"]`)))return;
+    openDeleteModal(ids);
 }
-
 function forwardSelected() {
-    const ids = [...selectedMessages];
-    cancelSelect();
-    if (ids.length > 0) openForwardModal(ids[0]);
+    const ids=selectionInOrder();if(ids.length)openForwardModal(ids);
 }
 
 // Редактирование inline
-let editingMsgId = null;
+let editingMsgId = null, draftBeforeEdit = '', editPending = false;
 
 function startInlineEdit(msg) {
+    if(editingMsgId)cancelInlineEdit();
+    draftBeforeEdit=document.getElementById('messageInput').value;
     editingMsgId = msg._id;
     const input = document.getElementById('messageInput');
     input.value = msg.text;
@@ -1146,33 +1301,56 @@ function startInlineEdit(msg) {
     input.addEventListener('keydown', input._editHandler);
 }
 
-function saveInlineEdit() {
-    const input = document.getElementById('messageInput');
-    const newText = input.value.trim();
-    if (newText && editingMsgId) {
-        socket.emit('edit_message', { messageId: editingMsgId, newText });
-    }
-    cancelInlineEdit();
+async function saveInlineEdit() {
+    const input=document.getElementById('messageInput'), button=document.getElementById('sendBtn');
+    const text=input.value.trim(), messageId=editingMsgId;
+    if(!text || !messageId || editPending)return;
+    if(!socket?.connected){showToast('Нет соединения. Правка сохранена в поле.',true);return;}
+    editPending=true;button.disabled=true;
+    try {
+        const ack=await socket.timeout(9000).emitWithAck('edit_message',{messageId,newText:text});
+        if(editingMsgId!==messageId)return;
+        if(!ack?.ok)throw Error();
+        cancelInlineEdit();
+    } catch {
+        if(editingMsgId===messageId)showToast('Не удалось подтвердить правку. Проверьте чат.',true);
+    } finally {editPending=false;button.disabled=false;}
 }
-
 function cancelInlineEdit() {
-    editingMsgId = null;
-    const input = document.getElementById('messageInput');
-    input.value = '';
-    if (input._editHandler) { input.removeEventListener('keydown', input._editHandler); input._editHandler = null; }
-    clearReply();
-    document.getElementById('sendBtn').onclick = sendMessage;
+    if(!editingMsgId)return;
+    editingMsgId=null;
+    const input=document.getElementById('messageInput');input.value=draftBeforeEdit;draftBeforeEdit='';
+    if(input._editHandler){input.removeEventListener('keydown',input._editHandler);input._editHandler=null;}
+    clearReply();document.getElementById('sendBtn').onclick=sendMessage;
 }
-
-// Удаление с подтверждением
-function openDeleteModal(messageId) {
-    const modal = document.getElementById('deleteMsgModal');
-    modal.classList.add('open');
-    document.getElementById('deleteMsgConfirmBtn').onclick = () => {
-        socket.emit('delete_message', { messageId });
-        modal.classList.remove('open');
+function openDeleteModal(idOrIds) {
+    const ids=Array.isArray(idOrIds)?idOrIds:[idOrIds], modal=document.getElementById('deleteMsgModal');
+    const yes=document.getElementById('deleteMsgConfirmBtn'), no=document.getElementById('deleteMsgCancelBtn');
+    const desc=modal.querySelector('p'); if(desc)desc.textContent='Удалить у всех участников? Выбрано: '+ids.length+'.';
+    const close=()=>{modal.classList.remove('open');modal.onkeydown=null;};
+    modal.classList.add('open');no.focus();
+    modal.onkeydown=e=>{if(e.key==='Escape'&&!deletingSelection){e.stopPropagation();close();}};
+    no.onclick=close;
+    yes.onclick=async()=>{
+        if(deletingSelection)return;
+        deletingSelection=true;yes.disabled=no.disabled=true;
+        try {
+            const res=await apiFetch('/api/messages/delete',{method:'POST',signal:AbortSignal.timeout(15000),body:JSON.stringify({messageIds:ids})});
+            if(!res?.ok)throw Error();
+            const result=await res.json();
+            for(const id of result.deletedIds){
+                document.querySelector(`.message[data-id="${id}"]`)?.remove();
+                selectedMessages.delete(id);
+            }
+            if(!selectedMessages.size)cancelSelect();
+            showToast(result.deletedIds.length===ids.length?'Удалено: '+ids.length:'Удалено: '+result.deletedIds.length+'. Остальные уже удалены или недоступны.',result.deletedIds.length!==ids.length);
+            close();
+        } catch {showToast('Удаление не подтверждено. Проверьте чат и повторите.',true);}
+        finally {
+            deletingSelection=false;yes.disabled=no.disabled=false;
+            if(selectedMessages.size)showSelectBar();
+        }
     };
-    document.getElementById('deleteMsgCancelBtn').onclick = () => modal.classList.remove('open');
 }
 
 // ========== Реакции ==========
@@ -1249,6 +1427,7 @@ function setThreadHeader(avatar, canCall) {
 
 function switchChat(username) {
     dismissDmNotice(username);
+    resetMessageActions();
     saveDraft();
     currentChat = username; currentGroupId = null; currentChannelId = null;
     document.getElementById('noChatSelected').style.display = 'none';
@@ -1317,6 +1496,7 @@ function formatLastSeen(dateStr) {
 }
 
 async function switchGroupChat(groupId, groupName) {
+    resetMessageActions();
     saveDraft();
     currentGroupId = groupId; currentChat = null; currentChannelId = null;
     const groupAvatar = document.querySelector(`[data-chat-key="group_${groupId}"] .user-avatar`);
@@ -1327,7 +1507,11 @@ async function switchGroupChat(groupId, groupName) {
     const cvp2 = document.getElementById('channelViewPanel'); if (cvp2) cvp2.style.display = 'none';
     document.querySelector('.chat-title').innerText = groupName;
     const sub2 = document.getElementById('chatSubtitle');
-    if (sub2) { sub2.textContent = ''; sub2.className = 'chat-subtitle'; }
+    if (sub2) {
+        const {members,visibility}=groupAvatar?.closest('[data-chat-key]')?.dataset||{};
+        sub2.textContent=members ? members+' уч. · '+(visibility==='public'?'открытая группа':'закрытая группа'):'Групповой чат';
+        sub2.className='chat-subtitle';
+    }
     document.getElementById('groupInfoBtn').style.display = 'none';
     document.getElementById('groupMenuWrap').style.display = 'flex';
     document.getElementById('chatMenuWrap').style.display = 'none';
@@ -1336,9 +1520,8 @@ async function switchGroupChat(groupId, groupName) {
     sidebar.classList.remove('open');
     setActiveChatItem('group_' + groupId);
     triggerChatOpenAnim();
-    const token = localStorage.getItem('token');
-    const res = await fetch(`/api/groups/${groupId}/messages`, { headers: { 'Authorization': `Bearer ${token}` } });
-    if (res.ok) renderMessages(await res.json());
+    if(socket?.connected)socket.emit('join_group_room',groupId);
+    beginTimeline('group',groupId);
     // Mark group messages as read
     if (socket) socket.emit('mark_group_read', { groupId });
     // Clear unread badge on this group item
@@ -1353,14 +1536,7 @@ function setActiveChatItem(key) {
 }
 
 async function fetchHistoryForUser(user) {
-    const token = localStorage.getItem('token');
-    const res = await fetch(`/api/messages?with=${user}`, { headers: { 'Authorization': `Bearer ${token}` } });
-    const messages = await res.json();
-    renderMessages(messages.filter(m =>
-        (m.from === currentUser.username && m.to === user) || (m.from === user && m.to === currentUser.username)
-    ));
-    // После рендера — обновляем галочки если уже прочитано
-    setTimeout(updateReadStatusInCurrentChat, 100);
+    return beginTimeline('dm',user);
 }
 
 function updateReadStatusInCurrentChat() {
@@ -1604,6 +1780,8 @@ async function loadGroups() {
         const div = document.createElement('div');
         div.className = 'group-item user-item';
         div.setAttribute('data-chat-key', 'group_' + group._id);
+        div.dataset.members=String(group.members.length);
+        div.dataset.visibility=group.type;
         interactiveRow(div);
         div.onclick = () => switchGroupChat(group._id, group.name);
         div.innerHTML = `
@@ -1658,7 +1836,7 @@ async function loadFriendsForGroupModal() {
     friends.forEach(f => {
         const label = document.createElement('label');
         label.className = 'member-checkbox-label';
-        label.innerHTML = `<input type="checkbox" value="${escapeHtml(f.username)}"><span>${escapeHtml(f.avatar || '😀')} ${escapeHtml(f.username)}</span>`;
+        label.innerHTML = `<input type="checkbox" value="${escapeHtml(f.username)}"><span>${renderAvatar(f.avatar,28)} ${escapeHtml(f.username)}</span>`;
         container.appendChild(label);
     });
 }
@@ -1820,12 +1998,7 @@ async function showGroupInfo() {
     // Update mute button state
     const muteBtn = document.getElementById('gpMuteBtn');
     if (muteBtn) updateMuteBtn(muteBtn, mutedGroups.has(String(currentGroupId)));
-    // Apply saved banner color
-    const savedGroupBanner = localStorage.getItem('groupBanner_' + currentGroupId);
-    if (savedGroupBanner) {
-        const bannerEl = document.querySelector('#groupInfoModal .gp-banner');
-        if (bannerEl) bannerEl.style.background = savedGroupBanner;
-    }
+    applyProfileBanner(document.querySelector('#groupInfoModal .gp-banner'), '', group.bannerColor);
     document.getElementById('groupInfoModal').classList.add('open');
 }
 function closeGroupInfoModal() { document.getElementById('groupInfoModal').classList.remove('open'); }
@@ -1862,7 +2035,7 @@ async function loadProfile() {
     const preview = document.getElementById('avatarPreview');
     if (preview) {
         if (isImgAvatar(data.avatar)) {
-            preview.innerHTML = `<img src="${data.avatar}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">`;
+            preview.innerHTML = `<img src="${escapeHtml(data.avatar)}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">`;
             preview.dataset.photoUrl = data.avatar;
         } else {
             preview.innerText = data.avatar || '😀';
@@ -2130,31 +2303,22 @@ function escapeHtml(str) {
 }
 // ===== Photo Cropper (TG-style) =====
 function openAvatarCropper(src, onDone) {
-    document.getElementById('avatarCropperOverlay')?.remove();
-
-    const overlay = document.createElement('div');
+    document.getElementById('avatarCropperOverlay')?.close();
+    const overlay = document.createElement('dialog');
     overlay.id = 'avatarCropperOverlay';
-    overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,0.88);display:flex;align-items:center;justify-content:center;animation:fadeIn 0.18s ease;';
+    overlay.setAttribute('aria-labelledby','cropHeading');
     overlay.innerHTML = `
-        <div style="background:#1e1e2a;border-radius:20px;padding:20px;width:min(340px,92vw);display:flex;flex-direction:column;gap:14px;animation:slideUp 0.22s cubic-bezier(0.34,1.2,0.64,1);">
-            <div style="font-size:15px;font-weight:700;color:#fff;text-align:center;">Выбрать фото профиля</div>
-            <div id="cropViewport" style="position:relative;width:100%;aspect-ratio:1/1;border-radius:14px;overflow:hidden;background:#000;cursor:grab;touch-action:none;user-select:none;">
-                <canvas id="cropCanvas" style="position:absolute;inset:0;width:100%;height:100%;"></canvas>
-                <div style="position:absolute;inset:0;box-shadow:inset 0 0 0 9999px rgba(0,0,0,0.45);clip-path:path('M0 0 L0 999 L999 999 L999 0 Z');pointer-events:none;"></div>
-                <div style="position:absolute;inset:0;border-radius:50%;box-shadow:0 0 0 9999px rgba(0,0,0,0.48);pointer-events:none;"></div>
+        <section><small>MESHT / ФОТОАТЕЛЬЕ</small><h2 id="cropHeading">Кадрирование</h2>
+            <div id="cropViewport" tabindex="0" role="group" aria-label="Область кадрирования: перемещайте фото пальцем или стрелками">
+                <canvas id="cropCanvas"></canvas><i aria-hidden="true"></i>
             </div>
-            <div style="display:flex;align-items:center;gap:10px;">
-                <span style="font-size:12px;opacity:0.4;">−</span>
-                <input type="range" id="cropZoom" min="0" max="100" value="0" style="flex:1;accent-color:#6c8fff;">
-                <span style="font-size:16px;opacity:0.4;">+</span>
-            </div>
-            <div style="display:flex;gap:10px;">
-                <button id="cropCancel" style="flex:1;padding:11px;border-radius:12px;border:1px solid rgba(255,255,255,0.1);background:rgba(255,255,255,0.06);color:#fff;font-size:14px;font-weight:600;cursor:pointer;">Отмена</button>
-                <button id="cropApply" style="flex:1;padding:11px;border-radius:12px;border:none;background:#6c8fff;color:#fff;font-size:14px;font-weight:600;cursor:pointer;">Применить</button>
-            </div>
-        </div>
-    `;
-    document.body.appendChild(overlay);
+            <label for="cropZoom">Масштаб</label><input type="range" id="cropZoom" min="0" max="100" value="0">
+            <footer><button type="button" id="cropCancel">Отмена</button><button type="button" id="cropApply" disabled>Применить</button></footer>
+        </section>`;
+    document.body.appendChild(overlay);overlay.showModal();
+    overlay.addEventListener('close',()=>overlay.remove(),{once:true});
+    overlay.addEventListener('keydown',e=>{if(e.key==='Escape')e.stopPropagation();});
+    overlay.addEventListener('cancel',e=>{ e.preventDefault();document.getElementById('cropCancel')?.click(); });
 
     const viewport = document.getElementById('cropViewport');
     const canvas = document.getElementById('cropCanvas');
@@ -2162,7 +2326,7 @@ function openAvatarCropper(src, onDone) {
     const ctx = canvas.getContext('2d');
 
     const imgEl = new Image();
-    imgEl.onload = () => init();
+    imgEl.onload = () => {init();overlay.querySelector('#cropApply').disabled=false;};
     imgEl.src = src;
 
     // State — all in "canvas pixel" space (canvas is square, 512x512)
@@ -2208,30 +2372,18 @@ function openAvatarCropper(src, onDone) {
     });
 
     function getPos(e) {
-        const r = viewport.getBoundingClientRect();
-        const ratio = OUT / r.width;
-        const src = e.touches ? e.touches[0] : e;
-        return [(src.clientX - r.left) * ratio, (src.clientY - r.top) * ratio];
+        const r=viewport.getBoundingClientRect();return [(e.clientX-r.left)*OUT/r.width,(e.clientY-r.top)*OUT/r.height];
     }
-
-    viewport.addEventListener('mousedown', (e) => { e.preventDefault(); dragging = true; [lastX, lastY] = getPos(e); viewport.style.cursor = 'grabbing'; });
-    viewport.addEventListener('touchstart', (e) => { dragging = true; [lastX, lastY] = getPos(e); }, { passive: true });
-    window.addEventListener('mousemove', (e) => {
-        if (!dragging) return;
-        const [x, y] = getPos(e);
-        tx += x - lastX; ty += y - lastY;
-        lastX = x; lastY = y; draw();
-    });
-    window.addEventListener('touchmove', (e) => {
-        if (!dragging) return;
-        const [x, y] = getPos(e);
-        tx += x - lastX; ty += y - lastY;
-        lastX = x; lastY = y; draw();
-    }, { passive: true });
-    window.addEventListener('mouseup', () => { dragging = false; viewport.style.cursor = 'grab'; });
-    window.addEventListener('touchend', () => { dragging = false; });
-
-    document.getElementById('cropCancel').onclick = () => overlay.remove();
+    viewport.onpointerdown = e => { if(!iw)return; e.preventDefault(); dragging=true; viewport.setPointerCapture(e.pointerId);[lastX,lastY]=getPos(e); };
+    viewport.onpointermove = e => { if(!dragging)return;const [x,y]=getPos(e);tx+=x-lastX;ty+=y-lastY;lastX=x;lastY=y;draw(); };
+    viewport.onpointerup = viewport.onpointercancel = ()=>{ dragging=false; };
+    viewport.onkeydown = e => {
+        if(!iw||!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;
+        e.preventDefault();const step=e.shiftKey?16:4;
+        if(e.key==='ArrowLeft')tx-=step;if(e.key==='ArrowRight')tx+=step;
+        if(e.key==='ArrowUp')ty-=step;if(e.key==='ArrowDown')ty+=step;draw();
+    };
+    document.getElementById('cropCancel').onclick = () => overlay.close();
     document.getElementById('cropApply').onclick = () => {
         // Output 256x256
         const out = document.createElement('canvas');
@@ -2240,9 +2392,7 @@ function openAvatarCropper(src, onDone) {
         // Draw from our main canvas (already cropped square)
         octx.drawImage(canvas, 0, 0, 256, 256);
         const dataUrl = out.toDataURL('image/jpeg', 0.9);
-        overlay.style.opacity = '0';
-        overlay.style.transition = 'opacity 0.15s';
-        setTimeout(() => { overlay.remove(); onDone(dataUrl); }, 150);
+        overlay.close(); onDone(dataUrl);
     };
 }
 
@@ -2251,7 +2401,7 @@ function isImgAvatar(avatar) {
 }
 function renderAvatar(avatar, size = 40) {
     if (isImgAvatar(avatar)) {
-        return `<img src="${avatar}" style="width:${size}px;height:${size}px;border-radius:50%;object-fit:cover;flex-shrink:0;" alt="">`;
+        return `<img src="${escapeHtml(avatar)}" style="width:${size}px;height:${size}px;border-radius:50%;object-fit:cover;flex-shrink:0;" alt="">`;
     }
     return `<span class="user-avatar" style="font-size:${Math.round(size*0.5)}px;width:${size}px;height:${size}px;">${escapeHtml(avatar || '😀')}</span>`;
 }
@@ -2335,6 +2485,7 @@ document.getElementById('imageUploadInput').addEventListener('change', (e) => {
 function initThemePanel() {
     const {themes, select} = window.MeshtThemes;
     const english = currentLang === 'en';
+    window.MeshtWallpapers?.mount(english);
     for (const id of ['themeGrid', 'themeGrid2']) {
         const grid = document.getElementById(id);
         if (!grid) continue;
@@ -2406,12 +2557,7 @@ if (isAdmin) {
     // Only the explicit opt-in button in Settings may request system notification permission.
     restoreSoundPref();
     initEmojiPicker();
-    if (window.visualViewport) {
-        window.visualViewport.addEventListener('resize', () => {
-            const main = document.querySelector('.main');
-            if (main && window.innerWidth <= 768) { main.style.height = window.visualViewport.height + 'px'; document.getElementById('messages').scrollTop = document.getElementById('messages').scrollHeight; }
-        });
-    }
+
 };
 
 document.getElementById('sendBtn').onclick = sendMessage;
@@ -2602,7 +2748,7 @@ async function openAdminPanel() {
     const users = await (await fetch('/api/admin/users', { headers: { 'Authorization': `Bearer ${token}` } })).json();
     document.getElementById('adminUsersList').innerHTML = users.map(u => `
         <div style="display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:8px; background:rgba(255,255,255,0.03); margin-bottom:4px;">
-            <span style="font-size:20px;">${u.avatar || '😀'}</span>
+            <span style="font-size:20px;">${renderAvatar(u.avatar,32)}</span>
             <span style="flex:1; font-size:13px; color:var(--text-primary);">${escapeHtml(u.username)}</span>
             <span style="font-size:11px; color:${u.online ? '#22c55e' : 'var(--text-secondary)'};">${u.online ? '● online' : 'ofline'}</span>
             ${u.username !== currentUser.username ? `<button onclick="adminDeleteUser('${escapeHtml(u.username)}')" style="background:rgba(239,68,68,0.1); border:none; color:#ef4444; border-radius:6px; padding:3px 8px; cursor:pointer; font-size:12px;">🗑</button>` : '<span style="font-size:11px; color:gold;">👑</span>'}
@@ -3017,7 +3163,7 @@ function toggleBurgerMenu() {
             const burgerAv = document.getElementById('burgerAvatar');
             if (burgerAv) {
                 if (isImgAvatar(currentUser.avatar)) {
-                    burgerAv.innerHTML = `<img src="${currentUser.avatar}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">`;
+                    burgerAv.innerHTML = `<img src="${escapeHtml(currentUser.avatar)}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">`;
                 } else {
                     burgerAv.textContent = currentUser.avatar || '😀';
                 }
@@ -3059,6 +3205,8 @@ function openFavorites() {
 }
 
 function closeChat() {
+    resetMessageActions();
+    endTimeline();
     currentChat = null;
     currentGroupId = null;
     // Also close channel if open
@@ -3140,7 +3288,7 @@ function openSettingsPanel() {
         const settingsAv = document.getElementById('settingsAvatar');
         if (settingsAv) {
             if (isImgAvatar(currentUser.avatar)) {
-                settingsAv.innerHTML = `<img src="${currentUser.avatar}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">`;
+                settingsAv.innerHTML = `<img src="${escapeHtml(currentUser.avatar)}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">`;
             } else {
                 settingsAv.textContent = currentUser.avatar || '😀';
             }
@@ -3148,8 +3296,62 @@ function openSettingsPanel() {
         document.getElementById('settingsUsername').textContent = currentUser.displayName || currentUser.username;
     }
     initThemePanel();
+    ensureStorageControls();
+}
+function formatMeshtBytes(bytes) {
+    if(!bytes)return '0 Б';
+    const units=['Б','КиБ','МиБ','ГиБ'], e=Math.min(units.length-1,Math.floor(Math.log(bytes)/Math.log(1024)));
+    return new Intl.NumberFormat('ru',{maximumFractionDigits:1}).format(bytes/1024**e)+' '+units[e];
+}
+function ensureStorageControls() {
+    const parent=document.querySelector('#settingsPanel .settings-overlay-content');
+    if(!parent || parent.querySelector('#meshtStorage'))return;
+    const block=document.createElement('details');block.id='meshtStorage';
+    block.innerHTML=`<summary>Данные и память</summary>
+        <p>Память на этом устройстве: кэш оформления Mesht, без истории и настроек.</p>
+        <p id="meshtLocalUsage" class="mesht-flow-status" role="status"></p>
+        <button type="button" class="secondary-btn">Очистить кэш оформления</button>
+        <hr><p><strong>Файлы аккаунта на сервере</strong></p>
+        <p id="meshtCloudUsage" class="mesht-flow-status" role="status"></p>
+        <p>Учитываются загрузки после этого обновления. Пересылка хранит ссылку на тот же файл, а не вторую копию.</p>`;
+    const local=block.querySelector('#meshtLocalUsage'), cloud=block.querySelector('#meshtCloudUsage'), button=block.querySelector('button');
+    const allKeys=async()=>typeof caches==='undefined'?[]:(await caches.keys()).filter(key=>/^mesht-/.test(key));
+    async function showLocal(){
+        try{
+            let bytes=0,files=0;
+            for(const key of await allKeys()){
+                const cache=await caches.open(key);
+                for(const query of await cache.keys()){const r=await cache.match(query);if(r){files++;bytes+=(await r.blob()).size;}}
+            }
+            local.textContent=formatMeshtBytes(bytes)+' · файлов: '+files;
+            button.disabled=!files;
+        }catch{local.textContent='Не удалось прочитать локальный кэш.';button.disabled=true;}
+    }
+    block.addEventListener('toggle',async()=>{
+        if(!block.open)return;
+        local.textContent='Считаем кэш…';cloud.textContent='Проверяем файлы…';button.disabled=true;
+        const account=currentUser?.username;
+        void showLocal();
+        try{
+            const res=await apiFetch('/api/storage/summary');
+            if(!res?.ok)throw Error();
+            const result=await res.json();
+            if(account!==currentUser?.username)return;
+            cloud.textContent=formatMeshtBytes(result.bytes)+' · загрузок: '+result.uploads+' · на файл до '+formatMeshtBytes(result.perFileLimit);
+        }catch{cloud.textContent='Серверный объём сейчас недоступен.';}
+    });
+    button.addEventListener('click',async()=>{
+        button.disabled=true;
+        try{
+            for(const key of await allKeys())await caches.delete(key);
+            showToast('Кэш оформления очищен. Сообщения и настройки не изменились.');
+        }catch{showToast('Не удалось очистить кэш.',true);}
+        await showLocal();
+    });
+    parent.append(block);
 }
 function closeSettingsPanel() {
+    const storage=document.getElementById('meshtStorage'); if(storage){storage.open=false;storage.querySelector('#meshtCloudUsage').textContent='';}
     chatDiv.inert = false;
     settingsOpener?.focus();
     settingsOpener = null;
@@ -3161,6 +3363,7 @@ function closeSettingsPanel() {
 // ========== CHANNELS ==========
 let currentChannelId = null;
 let currentChannelOwner = null;
+let currentChannelBanner = '';
 let currentPostId = null;
 
 async function loadChannels() {
@@ -3233,8 +3436,36 @@ function channelAudience(count) {
     return count + ' ' + forms[new Intl.PluralRules('ru').select(count)];
 }
 
+function channelMuteKey() { return 'mesht-channel-mute:'+currentUser?.username; }
+function channelMuteSet() {
+    try { return new Set(JSON.parse(localStorage.getItem(channelMuteKey())||'[]')); }
+    catch { return new Set(); }
+}
+function isChannelMuted(id){return channelMuteSet().has(String(id));}
+function configureChannelDelivery() {
+    const peer=document.getElementById('channelSubBtn');
+    let mute=document.getElementById('meshtChannelMute');
+    if(!mute){
+        mute=document.createElement('button');mute.id='meshtChannelMute';mute.type='button';mute.className='secondary-btn mesht-channel-mute';
+        mute.innerHTML='<svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 17h14l-2-3V9a5 5 0 0 0-10 0v5zM10 20h4"/><path class="mute-strike" d="M4 20 20 4"/></svg>';
+        peer.before(mute);
+        mute.addEventListener('click',()=>{
+            if(!currentChannelId||!currentUser)return;
+            const key=String(currentChannelId), set=channelMuteSet();
+            if(set.has(key))set.delete(key);else set.add(key);
+            try{localStorage.setItem(channelMuteKey(),JSON.stringify([...set]));}
+            catch{showToast('Браузер не смог сохранить настройку.',true);return;}
+            configureChannelDelivery();
+        });
+    }
+    const muted=isChannelMuted(currentChannelId);
+    mute.setAttribute('aria-pressed',String(muted));
+    mute.setAttribute('aria-label',muted?'Включить уведомления канала':'Отключить уведомления канала');
+    mute.title=mute.getAttribute('aria-label');
+}
 async function openChannel(ch) {
     if (currentChannelId !== ch._id) {
+        resetMessageActions();
         saveDraft();
         clearPostImage();
     }
@@ -3242,6 +3473,7 @@ async function openChannel(ch) {
     currentChat = null;
     currentGroupId = null;
     currentChannelOwner = ch.owner;
+    currentChannelBanner = ch.bannerColor || '';
 
     // Mark active
     document.querySelectorAll('.channel-item').forEach(el => el.classList.remove('active-channel'));
@@ -3262,6 +3494,7 @@ async function openChannel(ch) {
     subBtn.textContent = isSubbed ? 'Отписаться' : 'Подписаться';
     subBtn.className = isSubbed ? 'secondary-btn' : 'primary-btn';
     subBtn.style.display = isOwner ? 'none' : 'flex';
+    configureChannelDelivery();
     // 3-dot menu only for owner
     const menuWrap = document.getElementById('channelMenuWrap');
     if (menuWrap) menuWrap.style.display = isOwner ? 'block' : 'none';
@@ -3288,18 +3521,7 @@ async function openChannel(ch) {
 }
 
 async function loadChannelPosts() {
-    const token = localStorage.getItem('token');
-    const res = await fetch(`/api/channels/${currentChannelId}/posts`, { headers: { Authorization: 'Bearer ' + token } });
-    if (!res.ok) return;
-    const posts = await res.json();
-    const list = document.getElementById('channelPostsList');
-    list.innerHTML = '';
-    if (posts.length === 0) {
-        list.innerHTML = '<div style="padding:30px; text-align:center; color:var(--text-secondary); font-size:13px;">Постов пока нет</div>';
-        return;
-    }
-    posts.forEach(post => renderPost(post, list));
-    list.scrollTop = list.scrollHeight;
+    if(currentChannelId)return beginTimeline('channel',currentChannelId);
 }
 
 const REACTION_EMOJIS = ['❤️','🔥','👍','😂','😮','😢','👏','🎉'];
@@ -3385,9 +3607,27 @@ function initChannelEmojiPicker() {
     });
 }
 
-function renderPost(post, container) {
+function observeChannelImpression(element) {
+    const state=currentTimeline, id=element.dataset.id;
+    if(state?.kind!=='channel'||!('IntersectionObserver' in window))return;
+    if(!state.views){
+        state.viewed=new Set();
+        state.views=new IntersectionObserver(rows=>{
+            for(const row of rows){
+                if(!row.isIntersecting)continue;
+                const postId=row.target.dataset.id;
+                state.views.unobserve(row.target);
+                if(state.viewed.has(postId)||state!==currentTimeline)continue;
+                state.viewed.add(postId);
+                apiFetch('/api/posts/'+encodeURIComponent(postId)+'/view',{method:'POST'}).catch(()=>{});
+            }
+        },{root:state.list,threshold:.10});
+    }
+    if(!state.viewed.has(id))state.views.observe(element);
+}
+function renderPost(post, container, {historical=false}={}) {
     const isOwner = currentUser && currentChannelOwner === currentUser.username;
-    const isLiked = currentUser && post.likes.includes(currentUser.username);
+    const isLiked = currentUser && (post.likes||[]).includes(currentUser.username);
     const time = new Date(post.createdAt).toLocaleString('ru', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
     const reactions = post.reactions || [];
     const reactionsHtml = reactions.filter(r => r.users.length > 0).map(r => {
@@ -3398,7 +3638,7 @@ function renderPost(post, container) {
     const div = document.createElement('div');
     div.className = 'channel-post';
     div.dataset.id = post._id;
-    div.style.cssText = 'opacity:0; transform:translateY(8px); transition:opacity 0.22s ease, transform 0.22s ease;';
+    if(!historical && !reducedMotion.matches)div.style.cssText='opacity:0;transform:translateY(8px);transition:opacity .22s ease,transform .22s ease;';
     const chanName = document.getElementById('channelViewName')?.textContent || '';
     const chanAvatar = document.getElementById('channelViewAvatar')?.textContent || '📢';
     div.innerHTML = `
@@ -3420,7 +3660,7 @@ function renderPost(post, container) {
                 </div>
                 <button class="post-comment-bar" onclick="openComments('${post._id}')">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="15" height="15"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
-                    <span id="commentCount_${post._id}">Комментировать</span>
+                    <span id="commentCount_${post._id}">${post.commentCount>0?post.commentCount:'Комментировать'}</span>
                 </button>
             </div>
         </div>`;
@@ -3432,16 +3672,8 @@ function renderPost(post, container) {
     });
 
     container.appendChild(div);
-    requestAnimationFrame(() => { div.style.opacity = '1'; div.style.transform = 'translateY(0)'; });
-    // Count comments async
-    // Count comments async
-    fetch(`/api/posts/${post._id}/comments`, { headers: { Authorization: 'Bearer ' + localStorage.getItem('token') } })
-        .then(r => r.json()).then(comments => {
-            const el = document.getElementById(`commentCount_${post._id}`);
-            if (el) el.textContent = comments.length;
-        }).catch(() => {});
-    // Track view
-    fetch(`/api/posts/${post._id}/view`, { method: 'POST', headers: { Authorization: 'Bearer ' + localStorage.getItem('token') } }).catch(() => {});
+    if(!historical && !reducedMotion.matches)requestAnimationFrame(()=>{ div.style.opacity='1';div.style.transform='translateY(0)'; });
+    observeChannelImpression(div);
 }
 
 function toggleReactionPicker(postId, btn) {
@@ -3584,34 +3816,35 @@ function openPostEditor() {
     ed.style.display = ed.style.display === 'none' ? 'block' : 'none';
 }
 
+let channelPublishing=false;
 async function submitPost() {
-    const token = localStorage.getItem('token');
-    const text = document.getElementById('postTextInput').value.trim();
-    const fileInput = document.getElementById('postImageInput');
-    let imageUrl = null;
-
-    if (fileInput.files[0]) {
-        const formData = new FormData();
-        formData.append('image', fileInput.files[0]);
-        const uploadRes = await fetch('/api/upload', { method: 'POST', headers: { Authorization: 'Bearer ' + token }, body: formData });
-        if (uploadRes.ok) {
-            const uploadData = await uploadRes.json();
-            imageUrl = uploadData.imageUrl;
+    const account=currentUser?.username, channel=String(currentChannelId||'');
+    const input=document.getElementById('postTextInput'), original=input.value, text=original.trim();
+    const file=document.getElementById('postImageInput').files[0];
+    if(channelPublishing||!account||!channel||(!text&&!file))return;
+    if(file?.size>10*1024*1024)return showToast('Фото должно быть меньше 10 МиБ.',true);
+    channelPublishing=true;
+    try{
+        let imageUrl=null;
+        if(file){
+            const form=new FormData();form.append('image',file);
+            const upload=await fetch('/api/upload',{method:'POST',headers:{Authorization:'Bearer '+localStorage.getItem('token')},body:form});
+            const data=await upload.json();
+            if(!upload.ok)throw Error(data.error||'Фото не загрузилось; публикация сохранена в поле.');
+            imageUrl=data.imageUrl;
         }
-    }
-
-    if (!text && !imageUrl) return;
-    const res = await fetch(`/api/channels/${currentChannelId}/posts`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-        body: JSON.stringify({ text, imageUrl })
-    });
-    if (res.ok) {
-        document.getElementById('postTextInput').value = '';
-        clearPostImage();
-        // НЕ скрываем postEditor — он всегда виден для владельца
-        await loadChannelPosts();
-    }
+        if(account!==currentUser?.username)return;
+        const res=await apiFetch('/api/channels/'+encodeURIComponent(channel)+'/posts',{method:'POST',body:JSON.stringify({text,imageUrl})});
+        if(!res?.ok)throw Error('Не удалось опубликовать. Проверьте соединение и права.');
+        const post=await res.json();
+        if(channel===String(currentChannelId)){
+            if(input.value===original)input.value='';
+            if(document.getElementById('postImageInput').files[0]===file)clearPostImage();
+            appendChannelPost(post);
+        }
+        showToast('Публикация добавлена.');
+    }catch(error){showToast(error.message==='Failed to fetch'?'Нет соединения. Не удалось подтвердить публикацию.':error.message,true);}
+    finally{channelPublishing=false;}
 }
 
 async function openComments(postId) {
@@ -3790,12 +4023,34 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 // ===== Own Profile (burger click) =====
-const OP_BANNER_COLORS = [
-    '', 'linear-gradient(135deg,#5588cc,#7c6eaf)', 'linear-gradient(135deg,#cc5588,#af6e7c)',
-    'linear-gradient(135deg,#22c55e,#16a34a)', 'linear-gradient(135deg,#f59e0b,#d97706)',
-    'linear-gradient(135deg,#ef4444,#b91c1c)', 'linear-gradient(135deg,#8b5cf6,#6d28d9)',
-    'linear-gradient(135deg,#06b6d4,#0284c7)', 'linear-gradient(135deg,#111,#333)',
-];
+function applyProfileBanner(element, image = '', color = '') {
+    if (!element) return;
+    element.style.removeProperty('background');
+    if (/^data:image\/(?:png|webp|jpeg);base64,[A-Za-z0-9+/=]+$/i.test(image)) {
+        element.style.background = `url("${image}") center/cover no-repeat`;
+    } else if (isBannerColor(color)) {
+        element.style.background = color;
+    }
+}
+
+function isBannerColor(value) {
+    return typeof value === 'string' && /^(?:#[0-9a-f]{3,8}|linear-gradient\([0-9a-f#%.,\sdeg+-]+\))$/i.test(value);
+}
+
+function ownProfileStatus(text) {
+    const status = document.getElementById('opProfileStatus');
+    status.textContent = text;
+    if (text) status.scrollIntoView({block:'nearest'});
+}
+
+async function changeOwnProfile(fields) {
+    const res = await fetch('/api/me/update', {
+        method: 'POST', headers: {'Content-Type':'application/json', Authorization:'Bearer ' + localStorage.getItem('token')},
+        body: JSON.stringify(fields)
+    });
+    if (!res.ok) throw new Error('profile update');
+}
+
 const OP_EMOJIS = ['😀','😎','🤩','🥰','😜','🤗','🦊','🐯','🦁','🐉','🌟','🔥','💎','🚀','🎯','🎮','🎵','🏆','🌈','🌊','🤖','🎨','🦄','🐺','🐼'];
 
 async function openOwnProfile() {
@@ -3805,32 +4060,34 @@ async function openOwnProfile() {
     if (!modal) return;
 
     modal.style.display = 'flex';
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-        card.style.transform = 'scale(1)';
-        card.style.opacity = '1';
-    }));
+    card.style.transform = 'scale(1)';
+    card.style.opacity = '1';
+    window.MeshtMobile?.open(modal, closeOwnProfile, '.mp-profile-close');
+    cancelOpName();
+    cancelOpBio();
+    ownProfileStatus('');
+    document.getElementById('opDisplayName').textContent = currentUser.displayName || currentUser.username;
 
-    // Load fresh data
-    const token = localStorage.getItem('token');
-    const data = await (await fetch('/api/me', { headers: { Authorization: 'Bearer ' + token } })).json();
+    let data;
+    try {
+        const res = await fetch('/api/me', {headers:{Authorization:'Bearer ' + localStorage.getItem('token')}});
+        if (!res.ok) throw new Error('profile load');
+        data = await res.json();
+    } catch {
+        ownProfileStatus('Не удалось загрузить профиль. Попробуйте открыть его снова.');
+        return;
+    }
+    if (modal.style.display === 'none') return;
 
     // Avatar
     const avEl = document.getElementById('opAvatar');
     if (isImgAvatar(data.avatar)) {
-        avEl.innerHTML = `<img src="${data.avatar}" style="width:100%;height:100%;object-fit:cover;">`;
+        avEl.innerHTML = `<img src="${escapeHtml(data.avatar)}" style="width:100%;height:100%;object-fit:cover;">`;
     } else {
         avEl.textContent = data.avatar || '😀';
     }
 
-    // Banner — image has priority over color
-    const savedBanner = data.bannerColor || localStorage.getItem('ownBanner') || '';
-    const banner = document.getElementById('opBanner');
-    if (data.bannerImage) {
-        banner.style.background = `url(${data.bannerImage}) center/cover no-repeat`;
-    } else if (savedBanner) {
-        banner.style.background = savedBanner;
-        localStorage.setItem('ownBanner', savedBanner);
-    }
+    applyProfileBanner(document.getElementById('opBanner'), data.bannerImage, data.bannerColor);
 
     // Name
     document.getElementById('opDisplayName').textContent = data.displayName || data.username;
@@ -3843,76 +4100,42 @@ async function openOwnProfile() {
     document.getElementById('opBdInput').value = data.birthdate || '';
     document.getElementById('opBdVisible').checked = !!data.birthdateVisible;
 
-    // Banner picker - rebuild each time to reflect current selection
-    const picker = document.getElementById('opBannerPicker');
-    picker.innerHTML = '';
-    OP_BANNER_COLORS.forEach(c => {
-        const btn = document.createElement('button');
-        btn.style.cssText = `width:32px;height:32px;border-radius:50%;border:3px solid ${savedBanner===c?'var(--accent)':'transparent'};cursor:pointer;background:${c||'rgba(255,255,255,0.15)'};flex-shrink:0;`;
-        btn.onclick = async () => {
-            banner.style.background = c || 'linear-gradient(135deg,#5588cc,#7c6eaf)';
-            picker.querySelectorAll('button').forEach(b => b.style.borderColor='transparent');
-            btn.style.borderColor = 'var(--accent)';
-            localStorage.setItem('ownBanner', c);
-            const token = localStorage.getItem('token');
-            await fetch('/api/me/update', { method:'POST', headers:{'Content-Type':'application/json','Authorization':'Bearer '+token}, body: JSON.stringify({ bannerColor: c }) });
-        };
-        picker.appendChild(btn);
-    });
-
-    // Avatar picker panel
-    const avPanel = document.getElementById('opAvatarPickerPanel');
-    if (!avPanel.querySelector('.ep-cats')) {
-        avPanel.innerHTML = '';
-        const catsEl = document.createElement('div'); catsEl.className = 'ep-cats';
-        const bodyEl = document.createElement('div'); catsEl.className = 'ep-cats';
-        // Simple emoji grid for avatar
-        const g = document.createElement('div'); g.className = 'ep-grid'; g.style.padding='10px';
-        OP_EMOJIS.forEach(e => {
-            const span = document.createElement('span'); span.innerText = e;
-            span.onclick = () => { avEl.textContent = e; avPanel.style.display='none'; saveOpAvatar(e); };
-            g.appendChild(span);
-        });
-        const uploadBtn = document.createElement('button');
-        uploadBtn.className = 'secondary-btn';
-        uploadBtn.style.cssText = 'margin:0 10px 10px;font-size:13px;';
-        uploadBtn.textContent = '📷 Загрузить фото';
-        uploadBtn.onclick = () => { document.getElementById('avatarPhotoInput').click(); };
-        document.getElementById('avatarPhotoInput').onchange = (e) => {
-            const file = e.target.files[0]; if (!file) return;
-            e.target.value='';
-            const reader = new FileReader();
-            reader.onload = (ev) => openAvatarCropper(ev.target.result, (url) => {
-                avEl.innerHTML = `<img src="${url}" style="width:100%;height:100%;object-fit:cover;">`;
-                saveOpAvatar(url);
-            });
-            reader.readAsDataURL(file);
-        };
-        avPanel.appendChild(g); avPanel.appendChild(uploadBtn);
-    }
+    // The accessible portrait studio opens on demand, leaving old photos intact.
 }
 
 function closeOwnProfile() {
     const modal = document.getElementById('ownProfileModal');
     const card = document.getElementById('ownProfileCard');
     card.style.transform = 'scale(0.94)'; card.style.opacity = '0';
-    setTimeout(() => { modal.style.display = 'none'; }, 200);
+    modal.style.display = 'none';
+    window.MeshtMobile?.closed(modal, document.getElementById('burgerBtn'));
 }
 
 
 function openOpAvatarPicker() {
-    const p = document.getElementById('opAvatarPickerPanel');
-    p.style.display = p.style.display === 'none' ? 'flex' : 'none';
-    p.style.flexDirection = 'column';
+    if (!currentUser) return;
+    window.MeshtPortraitStudio.open(currentUser.avatar, saveOpAvatar);
 }
 
 async function saveOpAvatar(avatar) {
-    const token = localStorage.getItem('token');
-    await fetch('/api/me/update', { method:'POST', headers:{'Content-Type':'application/json','Authorization':'Bearer '+token}, body: JSON.stringify({ avatar }) });
+    const owner = currentUser?.username;
+    if (!owner) return false;
+    const res = await apiFetch('/api/me/update', {method:'POST', body:JSON.stringify({avatar})});
+    if (!res?.ok || owner !== currentUser?.username) return false;
     currentUser.avatar = avatar;
-    // Update everywhere
-    const burgerAv = document.getElementById('burgerAvatar');
-    if (burgerAv) { if (isImgAvatar(avatar)) { burgerAv.innerHTML=`<img src="${avatar}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">`; } else { burgerAv.textContent=avatar; } }
+    localStorage.setItem('user', JSON.stringify(currentUser));
+    window._userAvatarCache[owner] = avatar;
+    const self = window._friendsCache?.find(p => p.username === owner);
+    if (self) self.avatar = avatar;
+    for (const id of ['opAvatar','settingsAvatar','burgerAvatar']) {
+        const el = document.getElementById(id);
+        if (!el) continue;
+        const img = new Image();
+        img.src = avatar; img.alt = '';
+        img.style.cssText = 'width:100%;height:100%;border-radius:50%;object-fit:cover';
+        el.replaceChildren(img);
+    }
+    return true;
 }
 
 // Name editing
@@ -3926,13 +4149,17 @@ function cancelOpName() { document.getElementById('opNameView').style.display='f
 async function saveOpName() {
     const val = document.getElementById('opNameInput').value.trim();
     if (!val) return;
-    const token = localStorage.getItem('token');
-    await fetch('/api/me/update', { method:'POST', headers:{'Content-Type':'application/json','Authorization':'Bearer '+token}, body: JSON.stringify({ displayName: val }) });
-    document.getElementById('opDisplayName').textContent = val;
-    currentUser.displayName = val;
-    document.querySelector('.chat-title') && (document.querySelector('.chat-title').innerText !== 'Выберите чат') && (document.querySelector('.chat-title').innerText = val);
-    cancelOpName();
-    showToast('Имя обновлено');
+    try {
+        await changeOwnProfile({displayName: val});
+        document.getElementById('opDisplayName').textContent = val;
+        currentUser.displayName = val;
+        if (document.getElementById('settingsUsername')) document.getElementById('settingsUsername').textContent = val;
+        if (document.getElementById('burgerUsername')) document.getElementById('burgerUsername').textContent = val;
+        cancelOpName();
+        ownProfileStatus('Имя сохранено.');
+    } catch {
+        ownProfileStatus('Не удалось сохранить имя. Правка не потерялась.');
+    }
 }
 
 // Bio editing
@@ -3945,20 +4172,26 @@ function startEditOpBio() {
 function cancelOpBio() { document.getElementById('opBioView').style.display='block'; document.getElementById('opBioEdit').style.display='none'; }
 async function saveOpBio() {
     const val = document.getElementById('opBioInput').value.trim();
-    const token = localStorage.getItem('token');
-    await fetch('/api/me/update', { method:'POST', headers:{'Content-Type':'application/json','Authorization':'Bearer '+token}, body: JSON.stringify({ bio: val }) });
-    document.getElementById('opBioText').textContent = val || 'Нажмите карандаш чтобы добавить';
-    cancelOpBio();
-    showToast('Описание обновлено');
+    try {
+        await changeOwnProfile({bio: val});
+        document.getElementById('opBioText').textContent = val || 'Нажмите карандаш чтобы добавить';
+        cancelOpBio();
+        ownProfileStatus('Описание сохранено.');
+    } catch {
+        ownProfileStatus('Не удалось сохранить описание. Правка не потерялась.');
+    }
 }
 
 // Birthdate
 async function saveOpBirthdate() {
     const birthdate = document.getElementById('opBdInput').value;
     const birthdateVisible = document.getElementById('opBdVisible').checked;
-    const token = localStorage.getItem('token');
-    await fetch('/api/me/update', { method:'POST', headers:{'Content-Type':'application/json','Authorization':'Bearer '+token}, body: JSON.stringify({ birthdate, birthdateVisible }) });
-    showToast('Дата рождения сохранена');
+    try {
+        await changeOwnProfile({birthdate, birthdateVisible});
+        ownProfileStatus('Дата рождения сохранена.');
+    } catch {
+        ownProfileStatus('Не удалось сохранить дату рождения.');
+    }
 }
 
 // ===== Channel Profile Panel =====
@@ -3974,10 +4207,7 @@ function openChannelProfile() {
     const isOwner = currentUser && currentChannelOwner === currentUser.username;
     document.getElementById('cpManageBtn').style.display = isOwner ? 'flex' : 'none';
     document.getElementById('cpLeaveBtn').style.display = isOwner ? 'none' : 'flex';
-    // Apply banner color if saved
-    const bannerEl = inner.querySelector('div[style*="background:linear-gradient"]') || inner.querySelector('div[style*="background: linear-gradient"]') || inner.querySelector('.cp-banner');
-    const savedColor = localStorage.getItem('channelBanner_' + currentChannelId);
-    if (bannerEl && savedColor) bannerEl.style.background = savedColor;
+    applyProfileBanner(inner.querySelector('.cp-banner'), '', currentChannelBanner);
     // Update mute button state
     const cpMuteBtn = document.getElementById('cpMuteBtn');
     if (cpMuteBtn) updateMuteBtn(cpMuteBtn, mutedChannels.has(String(currentChannelId)));
@@ -4010,6 +4240,7 @@ async function unsubscribeChannel() {
 }
 function openChannelManage() {
     if (!currentChannelId) return;
+    _selectedChannelBanner = null;
     const avatar = document.getElementById('channelViewAvatar')?.textContent || '📢';
     const name = document.getElementById('channelViewName')?.textContent || '';
     document.getElementById('cmAvatarPreview').innerText = avatar;
@@ -4032,7 +4263,7 @@ function openChannelManage() {
         { label: '', value: 'linear-gradient(135deg, #06b6d4 0%, #0284c7 100%)' },
         { label: '', value: 'linear-gradient(135deg, #111 0%, #333 100%)' },
     ];
-    const currentColor = localStorage.getItem('channelBanner_' + currentChannelId) || '';
+    const currentColor = currentChannelBanner;
     document.getElementById('cmBannerColors').innerHTML = BANNER_COLORS.map(c =>
         `<button onclick="selectBannerColor(this, '${c.value}', 'channel')"
             style="width:32px;height:32px;border-radius:50%;border:3px solid ${currentColor===c.value?'var(--accent)':'transparent'};cursor:pointer;background:${c.value||'var(--glass-input)'};transition:border 0.15s;flex-shrink:0;"
@@ -4066,7 +4297,7 @@ async function saveChannelManage() {
     const name = document.getElementById('cmNameInput').value.trim();
     const description = document.getElementById('cmDescInput').value.trim();
     if (!name) { alert('Введите название'); return; }
-    const bannerColor = _selectedChannelBanner !== null ? _selectedChannelBanner : localStorage.getItem('channelBanner_' + currentChannelId) || '';
+    const bannerColor = _selectedChannelBanner ?? undefined;
     const res = await fetch(`/api/channels/${currentChannelId}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
@@ -4081,11 +4312,8 @@ async function saveChannelManage() {
         if (item) item.textContent = avatar;
         document.querySelectorAll(`.post-channel-avatar[data-channel-avatar="${currentChannelId}"]`).forEach(el => el.textContent = avatar);
         if (bannerColor !== undefined) {
-            localStorage.setItem('channelBanner_' + currentChannelId, bannerColor);
-            // Apply to open profile banner
-            const inner = document.getElementById('channelProfileInner');
-            const bannerEl = inner ? inner.querySelector('div[style*="linear-gradient"]') : null;
-            if (bannerEl) bannerEl.style.background = bannerColor || 'linear-gradient(135deg, #cc5588 0%, #af6e7c 100%)';
+            currentChannelBanner = bannerColor;
+            applyProfileBanner(document.querySelector('#channelProfileInner .cp-banner'), '', bannerColor);
         }
         _selectedChannelBanner = null;
         closeChannelManage();
@@ -4142,6 +4370,7 @@ const GS_EMOJIS = ['👥','🔥','💬','🎮','🎵','📚','🏆','⚡','🌟'
 
 async function openGroupSettings() {
     if (!currentGroupId) return;
+    _selectedGroupBanner = null;
     const token = localStorage.getItem('token');
     const groups = await (await fetch('/api/groups', { headers: { 'Authorization': `Bearer ${token}` } })).json();
     const group = groups.find(g => String(g._id) === String(currentGroupId));
@@ -4170,7 +4399,7 @@ async function openGroupSettings() {
         { value: 'linear-gradient(135deg, #06b6d4 0%, #0284c7 100%)' },
         { value: 'linear-gradient(135deg, #111 0%, #333 100%)' },
     ];
-    const currentColor = localStorage.getItem('groupBanner_' + currentGroupId) || '';
+    const currentColor = group.bannerColor || '';
     document.getElementById('gsBannerColors').innerHTML = BANNER_COLORS.map(c =>
         `<button onclick="selectBannerColor(this, '${c.value}', 'group')"
             style="width:32px;height:32px;border-radius:50%;border:3px solid ${currentColor===c.value?'var(--accent)':'transparent'};cursor:pointer;background:${c.value||'var(--glass-input)'};transition:border 0.15s;flex-shrink:0;"></button>`
@@ -4201,7 +4430,7 @@ async function saveGroupSettings() {
 
     if (!name) { alert('Введите название группы'); return; }
 
-    const bannerColor = _selectedGroupBanner !== null ? _selectedGroupBanner : localStorage.getItem('groupBanner_' + currentGroupId) || '';
+    const bannerColor = _selectedGroupBanner ?? undefined;
     const res = await fetch(`/api/groups/${currentGroupId}`, {
         method: 'PATCH',
         headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
@@ -4220,14 +4449,8 @@ async function saveGroupSettings() {
             const avatarEl = item.querySelector('.group-avatar');
             if (avatarEl) avatarEl.innerText = updated.avatar;
         }
-        // Save and apply banner color
-        if (_selectedGroupBanner !== null) {
-            localStorage.setItem('groupBanner_' + currentGroupId, _selectedGroupBanner);
-            // Apply to open group profile banner
-            const bannerEl = document.querySelector('#groupInfoModal .gp-banner');
-            if (bannerEl) bannerEl.style.background = _selectedGroupBanner || 'linear-gradient(135deg, #5588cc 0%, #7c6eaf 100%)';
-            _selectedGroupBanner = null;
-        }
+        applyProfileBanner(document.querySelector('#groupInfoModal .gp-banner'), '', updated.bannerColor);
+        _selectedGroupBanner = null;
         closeGroupSettings();
     } else {
         alert('Ошибка сохранения');
@@ -4567,11 +4790,7 @@ async function openUserProfile(username) {
             headers: { Authorization: 'Bearer ' + token }
         })).json();
 
-        // Apply banner color
-        const upBanner = document.getElementById('upBanner');
-        if (upBanner && data.bannerImage) upBanner.style.background = `url(${data.bannerImage}) center/cover no-repeat`;
-        else if (upBanner && data.bannerColor) upBanner.style.background = data.bannerColor;
-        else if (upBanner) upBanner.style.background = 'linear-gradient(135deg,#5588cc,#7c6eaf)';
+        applyProfileBanner(document.getElementById('upBanner'), data.bannerImage, data.bannerColor);
 
         // Cache avatar for use in message rendering
         if (data.username && data.avatar) {
@@ -4581,7 +4800,7 @@ async function openUserProfile(username) {
         // Avatar
         const avEl = document.getElementById('upAvatar');
         if (isImgAvatar(data.avatar)) {
-            avEl.innerHTML = `<img src="${data.avatar}" style="width:100%;height:100%;object-fit:cover;">`;
+            avEl.innerHTML = `<img src="${escapeHtml(data.avatar)}" style="width:100%;height:100%;object-fit:cover;">`;
         } else {
             avEl.textContent = data.avatar || '😀';
         }
@@ -4769,23 +4988,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
 // ===================== BANNER PAINT =====================
 (function () {
-    // ---- Constants ----
-    const PALETTE = [
-        '#ffffff','#000000','#ff3b3b','#ff8c00','#ffd600',
-        '#4cff72','#00d4ff','#4d79ff','#c44dff','#ff4da6',
-        '#7f8c8d','#2c3e50','#e74c3c','#e67e22','#f1c40f',
-        '#2ecc71','#1abc9c','#3498db','#9b59b6','#fd79a8',
-    ];
+    const PALETTE = ['#fffdf7','#26221e','#8d2b35','#b4623d','#cb9f50','#596646','#106473','#244c7a','#776291','#b37993'];
     const BG_PRESETS = [
-        { label: 'Фиолет', v: 'linear-gradient(135deg,#5588cc,#7c6eaf)' },
-        { label: 'Роза',   v: 'linear-gradient(135deg,#cc5588,#af6e7c)' },
-        { label: 'Зелень', v: 'linear-gradient(135deg,#11998e,#38ef7d)' },
-        { label: 'Закат',  v: 'linear-gradient(135deg,#f7971e,#ffd200)' },
-        { label: 'Космос', v: 'linear-gradient(135deg,#0f0c29,#302b63,#24243e)' },
-        { label: 'Огонь',  v: 'linear-gradient(135deg,#f12711,#f5af19)' },
-        { label: 'Тёмный', v: '#0d1117' },
-        { label: 'Уголь',  v: '#1a1a2e' },
-        { label: 'Белый',  v: '#f0f0f0' },
+        {label:'Слоновая кость', v:'#efe2c7'},
+        {label:'Винная бумага', v:'linear-gradient(135deg,#682738,#b45e65)'},
+        {label:'Лён', v:'linear-gradient(135deg,#8a775a,#d5c7a4)'},
+        {label:'Чернила', v:'linear-gradient(135deg,#162137,#254c70)'},
+        {label:'Шалфей', v:'linear-gradient(135deg,#313c30,#7c8b5a)'},
+        {label:'Уголь', v:'#171616'},
     ];
 
     // ---- State ----
@@ -4797,7 +5007,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let _brightness = 1.0;
     let _spectrumHue = 0;
     let _startX = 0, _startY = 0;
-    let _snapshot = null;
+    let _snapshot = null, _pointer = null, _generation = 0, _ready = false;
 
     // ---- Init ----
     function _init() {
@@ -4820,7 +5030,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const r = _canvas.getBoundingClientRect();
         const sx = _canvas.width / r.width;
         const sy = _canvas.height / r.height;
-        const src = e.touches ? e.touches[0] : e;
+        const src = e;
         return { x: (src.clientX - r.left) * sx, y: (src.clientY - r.top) * sy };
     }
 
@@ -4843,6 +5053,7 @@ document.addEventListener('DOMContentLoaded', () => {
         _wrap.addEventListener('mouseleave', () => { cursor.style.display = 'none'; });
 
         const down = (e) => {
+            if (!_ready || _pointer !== null || e.button !== 0 || !e.isPrimary) return;
             e.preventDefault();
             const pos = _getPos(e);
             _startX = pos.x; _startY = pos.y;
@@ -4850,6 +5061,8 @@ document.addEventListener('DOMContentLoaded', () => {
             _saveHistory();
             _snapshot = _ctx.getImageData(0, 0, _canvas.width, _canvas.height);
             _painting = true;
+            _pointer = e.pointerId;
+            c.setPointerCapture(e.pointerId);
             if (_tool === 'brush' || _tool === 'eraser') {
                 _ctx.beginPath();
                 _ctx.moveTo(pos.x, pos.y);
@@ -4862,7 +5075,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         };
         const move = (e) => {
-            if (!_painting) return;
+            if (!_painting || _pointer !== e.pointerId) return;
             e.preventDefault();
             const pos = _getPos(e);
             if (_tool === 'brush' || _tool === 'eraser') {
@@ -4877,9 +5090,10 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         };
         const up = (e) => {
-            if (!_painting) return;
+            if (!_painting || _pointer !== e.pointerId) return;
             _painting = false;
-            if (_snapshot && (_tool === 'line' || _tool === 'rect' || _tool === 'circle')) {
+            _pointer = null;
+            if (_snapshot && e.type === 'pointerup' && (_tool === 'line' || _tool === 'rect' || _tool === 'circle')) {
                 const pos = _getPos(e);
                 _ctx.putImageData(_snapshot, 0, 0);
                 _drawShape(_startX, _startY, pos.x, pos.y);
@@ -4888,13 +5102,11 @@ document.addEventListener('DOMContentLoaded', () => {
             _snapshot = null;
         };
 
-        c.addEventListener('mousedown', down);
-        c.addEventListener('mousemove', move);
-        c.addEventListener('mouseup', up);
-        c.addEventListener('mouseleave', up);
-        c.addEventListener('touchstart', down, { passive: false });
-        c.addEventListener('touchmove', move, { passive: false });
-        c.addEventListener('touchend', up);
+        c.addEventListener('pointerdown', down);
+        c.addEventListener('pointermove', move);
+        c.addEventListener('pointerup', up);
+        c.addEventListener('pointercancel', up);
+        c.addEventListener('lostpointercapture', up);
     }
 
     function _brushSize() { return +document.getElementById('bpSize').value; }
@@ -5051,8 +5263,11 @@ document.addEventListener('DOMContentLoaded', () => {
     function _initPalette() {
         const p = document.getElementById('bpPalette');
         PALETTE.forEach(col => {
-            const sw = document.createElement('div');
+            const sw = document.createElement('button');
+            sw.type = 'button';
             sw.className = 'bp-swatch';
+            sw.setAttribute('aria-label', 'Цвет ' + col);
+            sw.setAttribute('aria-pressed','false');
             sw.style.background = col;
             sw.dataset.color = col;
             sw.onclick = () => { _setColor(col); _updateSwatchSelected(col); };
@@ -5060,15 +5275,21 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
     function _updateSwatchSelected(col) {
-        document.querySelectorAll('.bp-swatch').forEach(s => s.classList.toggle('selected', s.dataset.color === col));
+        document.querySelectorAll('.bp-swatch').forEach(s => {
+            const chosen = s.dataset.color === col;
+            s.classList.toggle('selected', chosen);
+            s.setAttribute('aria-pressed', String(chosen));
+        });
     }
 
     // ---- BG Presets ----
     function _initBgPresets() {
         const list = document.getElementById('bpBgColors');
         BG_PRESETS.forEach(preset => {
-            const btn = document.createElement('div');
+            const btn = document.createElement('button');
+            btn.type = 'button';
             btn.className = 'bp-bg-btn';
+            btn.setAttribute('aria-label', preset.label);
             btn.style.background = preset.v;
             btn.title = preset.label;
             btn.onclick = () => _applyBg(preset.v);
@@ -5077,10 +5298,11 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function _applyBg(bg) {
-        _saveHistory();
+        if (!isBannerColor(bg)) return;
+        if (_ready) _saveHistory();
         const ctx = _ctx;
         ctx.globalCompositeOperation = 'source-over';
-        const matches = bg.match(/#[0-9a-fA-F]{6}/g);
+        const matches = bg.match(/#[0-9a-fA-F]{3,8}/g);
         if (bg.includes('gradient') && matches && matches.length >= 2) {
             if (matches.length >= 3) {
                 const grad = ctx.createLinearGradient(0, 0, _canvas.width, _canvas.height);
@@ -5129,7 +5351,10 @@ document.addEventListener('DOMContentLoaded', () => {
         _tool = tool;
         ['brush','line','rect','circle','fill','eraser'].forEach(t => {
             const btn = document.getElementById('bpTool' + t.charAt(0).toUpperCase() + t.slice(1));
-            if (btn) btn.classList.toggle('active', t === tool);
+            if (btn) {
+                btn.classList.toggle('active', t === tool);
+                btn.setAttribute('aria-pressed', String(t === tool));
+            }
         });
         document.getElementById('bpCanvasWrap').style.cursor = tool === 'fill' ? 'cell' : 'crosshair';
     };
@@ -5144,7 +5369,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function _initKeyboard() {
         document.addEventListener('keydown', (e) => {
             if (document.getElementById('bannerPaintModal').style.display !== 'flex') return;
-            if ((e.ctrlKey || e.metaKey) && e.key === 'z') { undoBpCanvas(); e.preventDefault(); }
+            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.target.matches('input, textarea, [contenteditable=true]')) { undoBpCanvas(); e.preventDefault(); }
         });
     }
 
@@ -5152,53 +5377,63 @@ document.addEventListener('DOMContentLoaded', () => {
     window.openBannerPaint = async function() {
         _init();
         const modal = document.getElementById('bannerPaintModal');
-        const wrap = document.getElementById('bpWrap');
+        const status = document.getElementById('bpStatus');
+        const save = document.getElementById('bpSaveBtn');
+        const generation = ++_generation;
         modal.style.display = 'flex';
-        modal.style.background = 'rgba(0,0,0,0)';
-        modal.style.backdropFilter = 'blur(0px)';
-        requestAnimationFrame(() => {
-            modal.style.background = 'rgba(0,0,0,0.7)';
-            modal.style.backdropFilter = 'blur(8px)';
-            requestAnimationFrame(() => wrap.classList.add('bp-open'));
-        });
-
+        modal.querySelector('.bp-body').scrollTop = 0;
+        window.MeshtMobile?.open(modal, closeBannerPaint, '.bp-close');
         _tool = 'brush';
+        _painting = false;
+        _pointer = null;
         setBpTool('brush');
+        _setColor(window.MeshtThemes.resolve(document.documentElement.dataset.theme).ink);
+        _updateSwatchSelected(_currentColor);
         _history = [];
-
-        // Load existing banner
-        const token = localStorage.getItem('token');
-        const data = await (await fetch('/api/me', { headers: { Authorization: 'Bearer ' + token } })).json();
+        _ready = false;
+        save.disabled = true;
+        status.textContent = 'Загрузка баннера…';
         _ctx.clearRect(0, 0, _canvas.width, _canvas.height);
         _ctx.globalCompositeOperation = 'source-over';
-
-        if (data.bannerImage) {
-            const img = new Image();
-            img.onload = () => { _ctx.drawImage(img, 0, 0, _canvas.width, _canvas.height); };
-            img.src = data.bannerImage;
-        } else {
-            _applyBg(data.bannerColor || 'linear-gradient(135deg,#5588cc,#7c6eaf)');
-            _history = [];
+        try {
+            const res = await fetch('/api/me', { headers: { Authorization: 'Bearer ' + localStorage.getItem('token') } });
+            if (!res.ok) throw new Error('banner load');
+            const data = await res.json();
+            if (generation !== _generation) return;
+            if (data.bannerImage) {
+                const img = new Image();
+                img.src = data.bannerImage;
+                await img.decode();
+                if (generation !== _generation) return;
+                _ctx.drawImage(img, 0, 0, _canvas.width, _canvas.height);
+            } else if (isBannerColor(data.bannerColor)) {
+                _applyBg(data.bannerColor);
+            }
+            _ready = true;
+            save.disabled = false;
+            status.textContent = '';
+        } catch {
+            if (generation === _generation) status.textContent = 'Баннер не загрузился. Закройте редактор и откройте его снова.';
         }
     };
 
     window.closeBannerPaint = function() {
         const modal = document.getElementById('bannerPaintModal');
-        const wrap = document.getElementById('bpWrap');
-        wrap.classList.remove('bp-open');
-        modal.style.background = 'rgba(0,0,0,0)';
-        modal.style.backdropFilter = 'blur(0px)';
-        setTimeout(() => { modal.style.display = 'none'; }, 280);
+        ++_generation;
+        _ready = false;
+        modal.style.display = 'none';
+        window.MeshtMobile?.closed(modal);
     };
 
     window.clearBpCanvas = function() {
+        if (!_ready) return;
         _saveHistory();
         _ctx.globalCompositeOperation = 'source-over';
         _ctx.clearRect(0, 0, _canvas.width, _canvas.height);
     };
 
     window.undoBpCanvas = function() {
-        if (!_history.length) return;
+        if (!_ready || !_history.length) return;
         _ctx.putImageData(_history.pop(), 0, 0);
     };
 
@@ -5206,28 +5441,24 @@ document.addEventListener('DOMContentLoaded', () => {
 
     window.saveBannerPaint = async function() {
         const saveBtn = document.getElementById('bpSaveBtn');
-        saveBtn.textContent = '⏳ Сохранение...';
+        if (!_ready || saveBtn.disabled) return;
+        const status = document.getElementById('bpStatus');
+        const generation = _generation;
         saveBtn.disabled = true;
-        saveBtn.classList.add('bp-saving');
-
-        const dataUrl = _canvas.toDataURL('image/png');
-        const token = localStorage.getItem('token');
-        const banner = document.getElementById('opBanner');
-        banner.style.background = `url(${dataUrl}) center/cover no-repeat`;
-
-        await fetch('/api/me/update', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
-            body: JSON.stringify({ bannerImage: dataUrl, bannerColor: '' })
-        });
-        localStorage.removeItem('ownBanner');
-
-        saveBtn.textContent = '✓ Сохранено!';
-        setTimeout(() => {
-            saveBtn.textContent = 'Сохранить';
-            saveBtn.disabled = false;
-            saveBtn.classList.remove('bp-saving');
+        status.textContent = 'Сохраняем…';
+        const pixels = _ctx.getImageData(0, 0, _canvas.width, _canvas.height).data;
+        const hasDrawing = pixels.some((channel, index) => index % 4 === 3 && channel !== 0);
+        const dataUrl = hasDrawing ? _canvas.toDataURL('image/png') : '';
+        try {
+            await changeOwnProfile({bannerImage: dataUrl, bannerColor: ''});
+            applyProfileBanner(document.getElementById('opBanner'), dataUrl);
+            if (generation !== _generation) return;
             closeBannerPaint();
-        }, 800);
+            ownProfileStatus('Баннер сохранён.');
+        } catch {
+            if (generation === _generation) status.textContent = 'Не удалось сохранить. Рисунок остался на холсте.';
+        } finally {
+            if (generation === _generation) saveBtn.disabled = false;
+        }
     };
 })();

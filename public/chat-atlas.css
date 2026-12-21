@@ -1,0 +1,56 @@
+/* Local, static marginalia. The drawing is on the scroll container, not in message markup. */
+html:root[data-theme="paper"]:not([data-mesht-paper]), html:root[data-mesht-paper="paper"], .theme-card[data-theme="paper"] {
+  --atlas-ink:url("/wallpapers/paper.svg"); --atlas-ground:repeating-linear-gradient(0deg,transparent 0 32px,#986b3c18 32px 33px); --atlas-ground-size:auto;
+}
+html:root[data-theme="manuscript"]:not([data-mesht-paper]), html:root[data-mesht-paper="manuscript"], .theme-card[data-theme="manuscript"] {
+  --atlas-ink:url("/wallpapers/manuscript.svg"); --atlas-ground:linear-gradient(90deg,transparent 13px,#a3352324 13px 14px,transparent 14px 18px,#a3352316 18px 19px,transparent 19px); --atlas-ground-size:auto;
+}
+html:root[data-theme="archive"]:not([data-mesht-paper]), html:root[data-mesht-paper="archive"], .theme-card[data-theme="archive"] {
+  --atlas-ink:url("/wallpapers/archive.svg"); --atlas-ground:radial-gradient(circle,#96969522 .9px,transparent 1.1px); --atlas-ground-size:24px 24px;
+}
+html:root[data-theme="cyanotype"]:not([data-mesht-paper]), html:root[data-mesht-paper="cyanotype"], .theme-card[data-theme="cyanotype"] {
+  --atlas-ink:url("/wallpapers/cyanotype.svg"); --atlas-ground:linear-gradient(#bfdbe811 1px,transparent 1px),linear-gradient(90deg,#bfdbe811 1px,transparent 1px); --atlas-ground-size:32px 32px,32px 32px;
+}
+html:root[data-theme="binding"]:not([data-mesht-paper]), html:root[data-mesht-paper="binding"], .theme-card[data-theme="binding"] {
+  --atlas-ink:url("/wallpapers/binding.svg"); --atlas-ground:repeating-linear-gradient(48deg,#ceb8880a 0 1px,transparent 1px 5px),repeating-linear-gradient(-40deg,#c7b5910a 0 1px,transparent 1px 6px); --atlas-ground-size:auto,auto;
+}
+html:root[data-theme="dark"]:not([data-mesht-paper]), html:root[data-mesht-paper="dark"], .theme-card[data-theme="dark"] {
+  --atlas-ink:url("/wallpapers/dark.svg"); --atlas-ground:linear-gradient(90deg,transparent 13px,#dc845820 13px 14px,transparent 14px); --atlas-ground-size:auto;
+}
+html:root[data-theme="light"]:not([data-mesht-paper]), html:root[data-mesht-paper="light"], .theme-card[data-theme="light"] {
+  --atlas-ink:url("/wallpapers/light.svg"); --atlas-ground:radial-gradient(circle,#6a92b81a .8px,transparent 1px); --atlas-ground-size:20px 20px;
+}
+html:root[data-theme="aurora"]:not([data-mesht-paper]), html:root[data-mesht-paper="aurora"], .theme-card[data-theme="aurora"] {
+  --atlas-ink:url("/wallpapers/aurora.svg"); --atlas-ground:radial-gradient(ellipse at 70% 100%,#768bde17,transparent 62%); --atlas-ground-size:auto;
+}
+html:root[data-theme="ember"]:not([data-mesht-paper]), html:root[data-mesht-paper="ember"], .theme-card[data-theme="ember"] {
+  --atlas-ink:url("/wallpapers/ember.svg"); --atlas-ground:radial-gradient(ellipse at 78% 88%,#ce8e421c,transparent 58%); --atlas-ground-size:auto;
+}
+html:root[data-theme="forest"]:not([data-mesht-paper]), html:root[data-mesht-paper="forest"], .theme-card[data-theme="forest"] {
+  --atlas-ink:url("/wallpapers/forest.svg"); --atlas-ground:radial-gradient(ellipse at 80% 75%,#58925619,transparent 66%); --atlas-ground-size:auto;
+}
+html:root[data-theme="rose"]:not([data-mesht-paper]), html:root[data-mesht-paper="rose"], .theme-card[data-theme="rose"] {
+  --atlas-ink:url("/wallpapers/rose.svg"); --atlas-ground:radial-gradient(ellipse at 74% 77%,#aa63831a,transparent 60%); --atlas-ground-size:auto;
+}
+html:root[data-mesht-paper="plain"] {--atlas-ink:none;--atlas-ground:none;--atlas-ground-size:auto;}
+html:root[data-theme] :is(#messages,#channelPostsList):not([data-custom-wallpaper]):not([style*="background"]) {
+  background-color:var(--bg-gradient) !important;
+  background-image:var(--atlas-ink,none),var(--atlas-ground,none) !important;
+  background-position:right clamp(8px,3vw,48px) bottom clamp(6px,3vh,30px),0 0,0 0 !important;
+  background-size:clamp(170px,54%,420px) auto,var(--atlas-ground-size,auto) !important;
+  background-repeat:no-repeat,repeat,repeat !important;
+  background-attachment:scroll !important;
+}
+.chat-atlas-control {
+  display:grid;grid-template-columns:58px minmax(0,1fr);column-gap:12px;row-gap:2px;align-items:center;
+  margin:12px 0 3px;padding:10px 0;border-block-start:1px solid var(--border);
+}
+.chat-atlas-caption {font:600 12px/1.35 var(--font,system-ui);color:var(--text-secondary);}
+.chat-atlas-control select {width:100%;min-width:0;min-height:44px;background:var(--glass-input);color:var(--text-primary);
+  border:1px solid var(--border-strong);border-radius:var(--folio-radius,5px);padding:6px 8px;font:600 14px/1.35 var(--font,system-ui);}
+.chat-atlas-specimen {grid-row:span 2;display:block;width:58px;height:53px;border:1px solid var(--border-strong);
+  background:var(--atlas-ink,none) center/125% no-repeat,var(--bg-gradient);border-radius:var(--folio-radius,3px);}
+.theme-card[data-theme] .theme-preview-main {background:var(--sample-page) var(--atlas-ink,none) right bottom/96% auto no-repeat;}
+@media (prefers-contrast:more), (forced-colors:active) {
+  html:root[data-theme] :is(#messages,#channelPostsList):not([data-custom-wallpaper]):not([style*="background"]) {background-image:none!important;}
+}

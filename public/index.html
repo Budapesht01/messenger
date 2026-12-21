@@ -2,7 +2,7 @@
 <html lang="ru" data-theme="paper">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
     <link rel="manifest" href="/manifest.json">
     <meta name="theme-color" id="themeColorMeta" content="#f4ebd9">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -12,11 +12,15 @@
     <title>Mesht</title>
     <link rel="icon" type="image/svg+xml" href="/mesht.svg">
     <script src="/paper-themes.js?v=paper1"></script>
+    <script defer src="/chat-atlas.js?v=atlas1"></script>
     <link rel="stylesheet" href="style.css?v=signal1">
     <link rel="stylesheet" href="signal.css?v=signal1">
     <link rel="stylesheet" href="/paper-picker.css?v=paper1">
     <link rel="stylesheet" href="/astra-paper.css?v=paper2">
     <link rel="stylesheet" href="/dm-notices.css?v=1">
+    <link rel="stylesheet" href="/chat-atlas.css?v=atlas1">
+    <link rel="stylesheet" href="/mesht-mobile.css?v=1">
+    <script defer src="/mesht-mobile.js?v=1"></script>
 </head>
 <body>
 
@@ -272,7 +276,7 @@
                     <button id="saveProfileBtn_old" class="primary-btn">Сохранить</button>
                     <hr class="settings-divider">
                     <div class="settings-section-title">Безопасность</div>
-                    <button class="secondary-btn settings-full-btn" onclick="showChangePasswordModal()">
+                <button class="secondary-btn settings-full-btn" onclick="showChangePasswordModal()">
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
                       Сменить пароль
                     </button>
@@ -520,8 +524,8 @@
     <div class="modal-overlay" id="groupInfoModal" onclick="if(event.target===this)closeGroupInfoModal()">
         <div class="group-profile-card">
             <!-- Header banner with avatar inside -->
-            <div class="gp-banner">
-                <button class="gp-close" onclick="closeGroupInfoModal()">✕</button>
+            <div class="gp-banner mp-banner">
+                <button class="gp-close mp-banner-action" aria-label="Закрыть сведения о группе" onclick="closeGroupInfoModal()">✕</button>
                 <div class="gp-avatar-wrap">
                     <div class="gp-avatar" id="groupInfoAvatar">👥</div>
                 </div>
@@ -640,10 +644,10 @@
     </div>
 
     <!-- Delete message modal -->
-    <div class="modal-overlay" id="deleteMsgModal">
+    <div class="modal-overlay" id="deleteMsgModal" role="dialog" aria-modal="true" aria-labelledby="deleteMsgTitle">
         <div class="modal-card narrow">
             <div class="modal-header">
-                <h3>Удалить сообщение?</h3>
+                <h3 id="deleteMsgTitle">Удалить сообщения?</h3>
                 <button class="modal-close" aria-label="Закрыть" onclick="document.getElementById('deleteMsgModal').classList.remove('open')">✕</button>
             </div>
             <div class="modal-body" style="text-align:center;padding:20px;">
@@ -756,7 +760,7 @@
         </div>
         <!-- Профиль -->
         <div class="settings-profile-block"><svg class="wave" aria-hidden="true" viewBox="0 0 700 340"><use href="#signal"/></svg>
-            <div class="settings-profile-avatar" id="settingsAvatar">😀</div>
+            <button type="button" class="settings-profile-avatar" id="settingsAvatar" aria-label="Изменить аватар" title="Изменить аватар" onclick="openOpAvatarPicker()">😀</button>
             <div class="settings-profile-info">
                 <div class="micro">Профиль</div>
                 <div class="settings-profile-name" id="settingsUsername">...</div>
@@ -791,6 +795,7 @@
                 <button id="saveProfileBtn" class="primary-btn">Сохранить</button>
                 <hr class="settings-divider">
                 <div class="settings-section-title">Безопасность</div>
+                <button type="button" class="secondary-btn settings-full-btn" id="accountPassBtn" onclick="MeshtAccount.open()"><svg class="glyph" aria-hidden="true"><use href="#i-settings"/></svg>Аккаунт и сеансы</button>
                 <button class="secondary-btn settings-full-btn" onclick="showChangePasswordModal()">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
                     Сменить пароль
@@ -883,8 +888,14 @@
         <button type="button" class="dm-notice-open">Открыть чат</button>
         <button type="button" class="dm-notice-close" aria-label="Закрыть уведомление"><span aria-hidden="true">×</span></button>
     </aside>
+    <link rel="stylesheet" href="/portrait-studio.css?v=1">
+    <script src="/portrait-plates.js?v=1"></script>
+    <script src="/portrait-studio.js?v=1"></script>
+    <link rel="stylesheet" href="/mesht-flows.css?v=1">
+    <link rel="stylesheet" href="/account-sessions.css?v=1">
+    <script src="/account-sessions.js?v=1"></script>
     <script src="/socket.io/socket.io.js"></script>
-    <script src="script.js?v=dm1"></script>
+    <script src="script.js?v=product1"></script>
     <script>
     // Инициализация пикера аватара для группы
     window.addEventListener('load', () => {
@@ -993,8 +1004,8 @@
 <div id="channelProfilePanel" style="display:none; position:fixed; inset:0; z-index:1000; background:rgba(0,0,0,0.6); align-items:center; justify-content:center;" onclick="if(event.target===this)closeChannelProfile()">
     <div id="channelProfileInner" style="position:relative; width:360px; max-width:90vw; max-height:85vh; background:var(--glass-sidebar); border:1px solid var(--border); border-radius:20px; overflow:hidden; transform:scale(0.92); opacity:0; transition:transform 0.22s ease, opacity 0.22s ease; display:flex; flex-direction:column;">
         <!-- Banner with avatar inside -->
-        <div style="height:90px; background:linear-gradient(135deg, #cc5588 0%, #af6e7c 100%); position:relative; flex-shrink:0; overflow:visible;">
-            <button onclick="closeChannelProfile()" style="position:absolute;top:10px;right:12px;background:rgba(0,0,0,0.35);border:none;color:#fff;font-size:16px;width:28px;height:28px;border-radius:50%;cursor:pointer;display:flex;align-items:center;justify-content:center;z-index:3;">✕</button>
+        <div class="cp-banner mp-banner">
+            <button type="button" class="mp-banner-action mp-profile-close" aria-label="Закрыть сведения о канале" onclick="closeChannelProfile()">✕</button>
             <div class="gp-avatar-wrap" style="position:absolute;bottom:-40px;left:20px;">
                 <div class="gp-avatar" id="cpAvatar">📢</div>
             </div>
@@ -1073,15 +1084,15 @@
 </div>
 
 <!-- User Profile Modal -->
-<div id="userProfileModal" style="display:none;position:fixed;inset:0;z-index:3000;background:rgba(0,0,0,0.7);align-items:center;justify-content:center;" onclick="if(event.target===this)closeUserProfile()">
-    <div id="userProfileCard" style="width:340px;max-width:92vw;max-height:88vh;border-radius:20px;overflow:hidden;display:flex;flex-direction:column;background:var(--glass-sidebar);border:1px solid var(--border);transform:scale(0.94);opacity:0;transition:transform 0.22s cubic-bezier(0.34,1.1,0.64,1),opacity 0.18s ease;">
-        <div id="upBanner" style="height:80px;background:linear-gradient(135deg,#5588cc,#7c6eaf);position:relative;flex-shrink:0;overflow:visible;">
-            <button onclick="closeUserProfile()" style="position:absolute;top:10px;right:12px;background:rgba(0,0,0,0.35);border:none;color:#fff;width:28px;height:28px;border-radius:50%;cursor:pointer;font-size:15px;display:flex;align-items:center;justify-content:center;z-index:2;">✕</button>
+<div id="userProfileModal" class="mp-dialog" role="dialog" aria-modal="true" aria-labelledby="upDisplayName" style="display:none;position:fixed;inset:0;z-index:3000;background:rgba(0,0,0,0.7);align-items:center;justify-content:center;" onclick="if(event.target===this)closeUserProfile()">
+    <div id="userProfileCard" class="mp-profile" style="width:340px;max-width:92vw;max-height:88vh;border-radius:20px;overflow:hidden;display:flex;flex-direction:column;background:var(--glass-sidebar);border:1px solid var(--border);transform:scale(0.94);opacity:0;transition:transform 0.22s cubic-bezier(0.34,1.1,0.64,1),opacity 0.18s ease;">
+        <div id="upBanner" class="mp-banner">
+            <button type="button" class="mp-banner-action mp-profile-close" aria-label="Закрыть профиль" onclick="closeUserProfile()">✕</button>
             <div style="position:absolute;bottom:-38px;left:20px;z-index:2;">
                 <div id="upAvatar" style="width:76px;height:76px;border-radius:50%;font-size:38px;display:flex;align-items:center;justify-content:center;background:var(--glass-sidebar);border:4px solid var(--glass-sidebar);box-shadow:0 2px 12px rgba(0,0,0,0.4);overflow:hidden;">😀</div>
             </div>
         </div>
-        <div style="overflow-y:auto;flex:1;padding:52px 20px 20px;display:flex;flex-direction:column;gap:10px;">
+        <div class="mp-profile-content" style="gap:10px;">
             <div id="upDisplayName" style="font-size:20px;font-weight:700;color:var(--text-primary);line-height:1.2;"></div>
             <div id="upUsername" style="font-size:13px;color:var(--text-secondary);"></div>
             <div id="upOnlineStatus" style="font-size:12px;"></div>
@@ -1099,34 +1110,34 @@
 </div>
 
 <!-- Own Profile Modal -->
-<div id="ownProfileModal" style="display:none;position:fixed;inset:0;z-index:3000;background:rgba(0,0,0,0.7);align-items:center;justify-content:center;" onclick="if(event.target===this)closeOwnProfile()">
-    <div id="ownProfileCard" style="width:360px;max-width:92vw;max-height:90vh;border-radius:20px;overflow:hidden;display:flex;flex-direction:column;background:var(--glass-sidebar);border:1px solid var(--border);transform:scale(0.94);opacity:0;transition:transform 0.22s cubic-bezier(0.34,1.1,0.64,1),opacity 0.18s ease;">
+<div id="ownProfileModal" class="mp-dialog" role="dialog" aria-modal="true" aria-labelledby="opDisplayName" style="display:none;position:fixed;inset:0;z-index:3000;background:rgba(0,0,0,0.7);align-items:center;justify-content:center;" onclick="if(event.target===this)closeOwnProfile()">
+    <div id="ownProfileCard" class="mp-profile" style="width:360px;max-width:92vw;max-height:90vh;border-radius:20px;overflow:hidden;display:flex;flex-direction:column;background:var(--glass-sidebar);border:1px solid var(--border);transform:scale(0.94);opacity:0;transition:transform 0.22s cubic-bezier(0.34,1.1,0.64,1),opacity 0.18s ease;">
         <!-- Banner -->
-        <div id="opBanner" style="height:90px;background:linear-gradient(135deg,#5588cc,#7c6eaf);position:relative;flex-shrink:0;">
-            <button onclick="closeOwnProfile()" style="position:absolute;top:10px;right:12px;background:rgba(0,0,0,0.35);border:none;color:#fff;width:28px;height:28px;border-radius:50%;cursor:pointer;font-size:15px;display:flex;align-items:center;justify-content:center;z-index:3;">✕</button>
+        <div id="opBanner" class="mp-banner">
+            <button type="button" class="mp-banner-action mp-profile-close" aria-label="Закрыть профиль" onclick="closeOwnProfile()">✕</button>
             <!-- Banner paint button -->
-            <button onclick="openBannerPaint()" style="position:absolute;top:10px;right:50px;background:rgba(0,0,0,0.35);border:none;color:#fff;width:28px;height:28px;border-radius:50%;cursor:pointer;font-size:13px;display:flex;align-items:center;justify-content:center;z-index:3;" title="Нарисовать баннер">🎨</button>
+            <button type="button" class="mp-banner-action mp-paint-open" onclick="openBannerPaint()" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 20c0-3 1-5 4-5l2 2c0 3-2 4-6 3Zm5-5L18 4a1.5 1.5 0 0 1 2 2l-9 11"/></svg><span>Баннер</span></button>
             <!-- Avatar -->
             <div style="position:absolute;bottom:-40px;left:20px;z-index:2;">
                 <div style="position:relative;display:inline-block;">
-                    <div id="opAvatar" style="width:80px;height:80px;border-radius:50%;font-size:40px;display:flex;align-items:center;justify-content:center;background:var(--glass-sidebar);border:4px solid var(--glass-sidebar);box-shadow:0 2px 12px rgba(0,0,0,0.4);overflow:hidden;cursor:pointer;" onclick="openOpAvatarPicker()">😀</div>
-                    <div onclick="openOpAvatarPicker()" style="position:absolute;bottom:2px;right:2px;width:22px;height:22px;background:var(--accent);border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;border:2px solid var(--glass-sidebar);">
+                    <button type="button" aria-label="Изменить аватар" id="opAvatar" style="width:80px;height:80px;border-radius:50%;font-size:40px;display:flex;align-items:center;justify-content:center;background:var(--glass-sidebar);border:4px solid var(--glass-sidebar);box-shadow:0 2px 12px rgba(0,0,0,0.4);overflow:hidden;cursor:pointer;" onclick="openOpAvatarPicker()">😀</button>
+                    <div aria-hidden="true" style="pointer-events:none;position:absolute;bottom:2px;right:2px;width:22px;height:22px;background:var(--accent);border-radius:50%;display:flex;align-items:center;justify-content:center;cursor:pointer;border:2px solid var(--glass-sidebar);">
                         <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" width="12" height="12"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
                     </div>
                 </div>
             </div>
         </div>
         <!-- Scrollable content -->
-        <div style="overflow-y:auto;flex:1;padding:52px 20px 20px;display:flex;flex-direction:column;gap:14px;">
+        <div class="mp-profile-content" style="gap:14px;">
             <!-- Display name -->
             <div id="opNameView" style="display:flex;align-items:center;gap:8px;">
                 <div id="opDisplayName" style="font-size:20px;font-weight:700;color:var(--text-primary);flex:1;"></div>
-                <button onclick="startEditOpName()" style="background:none;border:none;cursor:pointer;color:var(--text-secondary);padding:4px;" title="Редактировать имя">
+                <button onclick="startEditOpName()" style="background:none;border:none;cursor:pointer;color:var(--text-secondary);padding:4px;" class="mp-edit-profile" aria-label="Редактировать имя">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
                 </button>
             </div>
             <div id="opNameEdit" style="display:none;flex-direction:column;gap:6px;">
-                <input id="opNameInput" class="modal-input" style="width:100%;box-sizing:border-box;" maxlength="64">
+                <input id="opNameInput" aria-label="Имя профиля" class="modal-input" style="width:100%;box-sizing:border-box;" maxlength="64">
                 <div style="display:flex;gap:8px;">
                     <button onclick="saveOpName()" class="primary-btn" style="flex:1;margin-bottom:0;padding:8px;">Сохранить</button>
                     <button onclick="cancelOpName()" class="secondary-btn" style="flex:1;padding:8px;">Отмена</button>
@@ -1137,14 +1148,14 @@
             <div id="opBioView" style="background:var(--glass-input);border-radius:12px;padding:12px 14px;">
                 <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:5px;">
                     <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-secondary);">О себе</div>
-                    <button onclick="startEditOpBio()" style="background:none;border:none;cursor:pointer;color:var(--text-secondary);padding:2px;" title="Редактировать">
+                    <button onclick="startEditOpBio()" style="background:none;border:none;cursor:pointer;color:var(--text-secondary);padding:2px;" class="mp-edit-profile" aria-label="Редактировать описание">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="14" height="14"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
                     </button>
                 </div>
                 <div id="opBioText" style="font-size:14px;color:var(--text-primary);line-height:1.5;white-space:pre-wrap;min-height:20px;"></div>
             </div>
             <div id="opBioEdit" style="display:none;flex-direction:column;gap:6px;">
-                <textarea id="opBioInput" class="modal-input" maxlength="200" rows="3" style="width:100%;box-sizing:border-box;resize:none;font-family:inherit;font-size:14px;" placeholder="Расскажите о себе..."></textarea>
+                <textarea id="opBioInput" aria-label="О себе" class="modal-input" maxlength="200" rows="3" style="width:100%;box-sizing:border-box;resize:none;font-family:inherit;font-size:14px;" placeholder="Расскажите о себе..."></textarea>
                 <div style="display:flex;gap:8px;">
                     <button onclick="saveOpBio()" class="primary-btn" style="flex:1;margin-bottom:0;padding:8px;">Сохранить</button>
                     <button onclick="cancelOpBio()" class="secondary-btn" style="flex:1;padding:8px;">Отмена</button>
@@ -1154,7 +1165,7 @@
             <div id="opBdBlock" style="background:var(--glass-input);border-radius:12px;padding:12px 14px;">
                 <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--text-secondary);margin-bottom:5px;">Дата рождения</div>
                 <div style="display:flex;align-items:center;gap:8px;">
-                    <input type="date" id="opBdInput" class="modal-input" style="flex:1;box-sizing:border-box;">
+                    <input type="date" id="opBdInput" aria-label="Дата рождения" class="modal-input" style="flex:1;box-sizing:border-box;">
                     <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text-secondary);cursor:pointer;white-space:nowrap;">
                         <input type="checkbox" id="opBdVisible" style="accent-color:var(--accent);">
                         Показывать
@@ -1162,6 +1173,7 @@
                 </div>
                 <button onclick="saveOpBirthdate()" class="secondary-btn" style="margin-top:8px;width:100%;padding:7px;font-size:13px;">Сохранить</button>
             </div>
+            <div id="opProfileStatus" role="status" aria-live="polite"></div>
             <!-- Avatar picker panel -->
             <div id="opAvatarPickerPanel" style="display:none;background:var(--glass-input);border-radius:14px;overflow:hidden;flex-direction:column;">
                 <!-- filled by JS -->
@@ -1175,378 +1187,61 @@
 <div id="avatarEmojiPanel" style="display:none;"></div>
 
 <!-- Banner Paint Modal -->
-<div id="bannerPaintModal" style="display:none;position:fixed;inset:0;z-index:5000;background:rgba(0,0,0,0);align-items:center;justify-content:center;backdrop-filter:blur(0px);transition:background 0.25s,backdrop-filter 0.25s;">
-  <style>
-    #bpWrap {
-      background: #0e0e14;
-      border: 1px solid rgba(255,255,255,0.08);
-      border-radius: 24px;
-      padding: 0;
-      display: flex;
-      flex-direction: column;
-      width: 580px;
-      max-width: 96vw;
-      box-shadow: 0 32px 80px rgba(0,0,0,0.7), 0 0 0 1px rgba(255,255,255,0.04);
-      transform: scale(0.92) translateY(16px);
-      opacity: 0;
-      transition: transform 0.3s cubic-bezier(0.34,1.15,0.64,1), opacity 0.25s ease;
-      overflow: hidden;
-    }
-    #bpWrap.bp-open { transform: scale(1) translateY(0); opacity: 1; }
-
-    .bp-header {
-      padding: 18px 20px 14px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      border-bottom: 1px solid rgba(255,255,255,0.06);
-    }
-    .bp-title {
-      font-size: 15px;
-      font-weight: 700;
-      color: #fff;
-      letter-spacing: 0.02em;
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-    .bp-title-icon {
-      width: 28px; height: 28px;
-      background: linear-gradient(135deg,#a855f7,#ec4899);
-      border-radius: 8px;
-      display: flex; align-items: center; justify-content: center;
-      font-size: 14px;
-    }
-    .bp-close {
-      width: 28px; height: 28px;
-      background: rgba(255,255,255,0.06);
-      border: none; color: rgba(255,255,255,0.5);
-      border-radius: 8px; cursor: pointer; font-size: 14px;
-      display: flex; align-items: center; justify-content: center;
-      transition: background 0.15s, color 0.15s;
-    }
-    .bp-close:hover { background: rgba(255,255,255,0.12); color: #fff; }
-
-    .bp-body { padding: 16px 18px; display: flex; flex-direction: column; gap: 14px; }
-
-    /* Canvas area */
-    #bpCanvasWrap {
-      position: relative;
-      border-radius: 14px;
-      overflow: hidden;
-      box-shadow: 0 4px 24px rgba(0,0,0,0.5), inset 0 0 0 1px rgba(255,255,255,0.07);
-      cursor: crosshair;
-    }
-    #bpCanvas { display: block; width: 100%; touch-action: none; }
-    #bpCursorPreview {
-      position: absolute;
-      border: 2px solid rgba(255,255,255,0.8);
-      border-radius: 50%;
-      pointer-events: none;
-      transform: translate(-50%,-50%);
-      transition: width 0.1s, height 0.1s, border-color 0.15s;
-      box-shadow: 0 0 6px rgba(0,0,0,0.4);
-    }
-
-    /* Toolbar */
-    .bp-toolbar {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      background: rgba(255,255,255,0.04);
-      border: 1px solid rgba(255,255,255,0.06);
-      border-radius: 14px;
-      padding: 8px 10px;
-      flex-wrap: wrap;
-    }
-    .bp-tool-btn {
-      width: 34px; height: 34px;
-      background: rgba(255,255,255,0.05);
-      border: 1px solid rgba(255,255,255,0.06);
-      border-radius: 9px;
-      color: rgba(255,255,255,0.6);
-      cursor: pointer;
-      font-size: 15px;
-      display: flex; align-items: center; justify-content: center;
-      transition: all 0.15s;
-      flex-shrink: 0;
-    }
-    .bp-tool-btn:hover { background: rgba(255,255,255,0.1); color: #fff; transform: translateY(-1px); }
-    .bp-tool-btn.active {
-      background: linear-gradient(135deg,#a855f7,#ec4899);
-      border-color: transparent;
-      color: #fff;
-      box-shadow: 0 2px 12px rgba(168,85,247,0.4);
-    }
-    .bp-sep { width: 1px; height: 24px; background: rgba(255,255,255,0.08); flex-shrink: 0; margin: 0 2px; }
-
-    /* Size slider */
-    .bp-size-wrap { display: flex; align-items: center; gap: 7px; flex: 1; min-width: 110px; }
-    .bp-size-label { font-size: 11px; color: rgba(255,255,255,0.35); white-space: nowrap; }
-    #bpSize {
-      flex: 1;
-      -webkit-appearance: none;
-      height: 4px;
-      border-radius: 2px;
-      background: rgba(255,255,255,0.1);
-      outline: none;
-      cursor: pointer;
-    }
-    #bpSize::-webkit-slider-thumb {
-      -webkit-appearance: none;
-      width: 14px; height: 14px;
-      border-radius: 50%;
-      background: linear-gradient(135deg,#a855f7,#ec4899);
-      cursor: pointer;
-      box-shadow: 0 0 6px rgba(168,85,247,0.5);
-    }
-    #bpSizeVal {
-      font-size: 11px;
-      color: rgba(255,255,255,0.4);
-      min-width: 18px;
-      text-align: center;
-    }
-
-    /* Opacity slider */
-    .bp-opacity-wrap { display: flex; align-items: center; gap: 7px; }
-    #bpOpacity {
-      width: 70px;
-      -webkit-appearance: none;
-      height: 4px;
-      border-radius: 2px;
-      background: rgba(255,255,255,0.1);
-      outline: none;
-      cursor: pointer;
-    }
-    #bpOpacity::-webkit-slider-thumb {
-      -webkit-appearance: none;
-      width: 14px; height: 14px;
-      border-radius: 50%;
-      background: #fff;
-      cursor: pointer;
-    }
-
-    /* Color section */
-    .bp-colors-row {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-    }
-
-    /* RGB spectrum */
-    .bp-spectrum-wrap { position: relative; flex-shrink: 0; }
-    #bpSpectrum {
-      width: 180px; height: 20px;
-      border-radius: 10px;
-      cursor: pointer;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.3);
-    }
-    #bpSpectrumThumb {
-      position: absolute;
-      width: 18px; height: 18px;
-      border: 2px solid #fff;
-      border-radius: 50%;
-      top: 1px;
-      transform: translateX(-50%);
-      pointer-events: none;
-      box-shadow: 0 2px 6px rgba(0,0,0,0.5);
-      transition: left 0.08s;
-    }
-
-    /* Brightness bar */
-    #bpBrightness {
-      width: 100px; height: 12px;
-      border-radius: 6px;
-      cursor: pointer;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.3);
-      flex-shrink: 0;
-    }
-
-    /* Current color swatch + hex input */
-    .bp-color-preview {
-      width: 32px; height: 32px;
-      border-radius: 9px;
-      border: 2px solid rgba(255,255,255,0.15);
-      flex-shrink: 0;
-      cursor: pointer;
-      transition: transform 0.15s;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.3);
-    }
-    .bp-color-preview:hover { transform: scale(1.1); }
-    #bpColorHex {
-      width: 68px;
-      background: rgba(255,255,255,0.06);
-      border: 1px solid rgba(255,255,255,0.1);
-      border-radius: 8px;
-      color: rgba(255,255,255,0.8);
-      font-size: 12px;
-      font-family: monospace;
-      padding: 4px 8px;
-      outline: none;
-    }
-    #bpColorHex:focus { border-color: rgba(168,85,247,0.5); }
-
-    /* Palette swatches */
-    .bp-palette { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
-    .bp-swatch {
-      width: 20px; height: 20px;
-      border-radius: 5px;
-      cursor: pointer;
-      border: 2px solid transparent;
-      transition: transform 0.12s, border-color 0.12s;
-      flex-shrink: 0;
-    }
-    .bp-swatch:hover { transform: scale(1.2); border-color: rgba(255,255,255,0.4); }
-    .bp-swatch.selected { border-color: #fff; transform: scale(1.15); }
-
-    /* Backgrounds */
-    .bp-bg-section { display: flex; align-items: center; gap: 8px; }
-    .bp-bg-label { font-size: 11px; color: rgba(255,255,255,0.35); white-space: nowrap; flex-shrink: 0; }
-    .bp-bg-list { display: flex; gap: 5px; flex-wrap: wrap; }
-    .bp-bg-btn {
-      width: 28px; height: 28px;
-      border-radius: 8px;
-      cursor: pointer;
-      border: 2px solid rgba(255,255,255,0.1);
-      transition: transform 0.12s, border-color 0.15s;
-      flex-shrink: 0;
-    }
-    .bp-bg-btn:hover { transform: scale(1.15); border-color: rgba(255,255,255,0.35); }
-
-    /* Footer */
-    .bp-footer {
-      padding: 12px 18px 16px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      border-top: 1px solid rgba(255,255,255,0.06);
-      gap: 8px;
-    }
-    .bp-footer-left { display: flex; gap: 6px; }
-    .bp-footer-right { display: flex; gap: 8px; }
-    .bp-btn-secondary {
-      padding: 8px 16px;
-      background: rgba(255,255,255,0.06);
-      border: 1px solid rgba(255,255,255,0.08);
-      border-radius: 10px;
-      color: rgba(255,255,255,0.7);
-      cursor: pointer;
-      font-size: 13px;
-      font-weight: 500;
-      transition: all 0.15s;
-    }
-    .bp-btn-secondary:hover { background: rgba(255,255,255,0.1); color: #fff; }
-    .bp-btn-primary {
-      padding: 8px 22px;
-      background: linear-gradient(135deg,#a855f7,#ec4899);
-      border: none;
-      border-radius: 10px;
-      color: #fff;
-      cursor: pointer;
-      font-size: 13px;
-      font-weight: 700;
-      letter-spacing: 0.02em;
-      transition: all 0.15s;
-      box-shadow: 0 4px 16px rgba(168,85,247,0.35);
-    }
-    .bp-btn-primary:hover { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(168,85,247,0.5); }
-    .bp-btn-primary:active { transform: translateY(0); }
-    .bp-btn-danger {
-      padding: 8px 14px;
-      background: rgba(239,68,68,0.1);
-      border: 1px solid rgba(239,68,68,0.2);
-      border-radius: 10px;
-      color: rgba(239,68,68,0.8);
-      cursor: pointer;
-      font-size: 13px;
-      transition: all 0.15s;
-    }
-    .bp-btn-danger:hover { background: rgba(239,68,68,0.2); color: #ef4444; }
-
-    /* Save animation */
-    @keyframes bp-save-pulse {
-      0% { box-shadow: 0 4px 16px rgba(168,85,247,0.35); }
-      50% { box-shadow: 0 4px 32px rgba(168,85,247,0.7), 0 0 0 4px rgba(168,85,247,0.15); }
-      100% { box-shadow: 0 4px 16px rgba(168,85,247,0.35); }
-    }
-    .bp-saving { animation: bp-save-pulse 0.6s ease; }
-  </style>
-
+<div id="bannerPaintModal" class="mp-dialog" role="dialog" aria-modal="true" aria-labelledby="bpTitle" style="display:none" onclick="if(event.target===this)closeBannerPaint()">
   <div id="bpWrap">
-    <!-- Header -->
-    <div class="bp-header">
-      <div class="bp-title">
-        <div class="bp-title-icon">🎨</div>
-        Редактор баннера
+    <header class="bp-header">
+      <div>
+        <p class="bp-kicker">Профиль / Обложка</p>
+        <h2 id="bpTitle">Редактор баннера</h2>
       </div>
-      <button class="bp-close" onclick="closeBannerPaint()">✕</button>
-    </div>
-
+      <button type="button" class="bp-close" onclick="closeBannerPaint()" aria-label="Закрыть редактор баннера">✕</button>
+    </header>
     <div class="bp-body">
-      <!-- Canvas -->
       <div id="bpCanvasWrap">
-        <canvas id="bpCanvas" width="544" height="136"></canvas>
-        <div id="bpCursorPreview" style="width:16px;height:16px;display:none;"></div>
+        <canvas id="bpCanvas" width="544" height="136" aria-label="Холст баннера"></canvas>
+        <span id="bpCursorPreview" aria-hidden="true"></span>
       </div>
-
-      <!-- Toolbar -->
-      <div class="bp-toolbar">
-        <button class="bp-tool-btn active" id="bpToolBrush" onclick="setBpTool('brush')" title="Кисть">✏️</button>
-        <button class="bp-tool-btn" id="bpToolLine" onclick="setBpTool('line')" title="Линия">📏</button>
-        <button class="bp-tool-btn" id="bpToolRect" onclick="setBpTool('rect')" title="Прямоугольник">⬜</button>
-        <button class="bp-tool-btn" id="bpToolCircle" onclick="setBpTool('circle')" title="Круг">⭕</button>
-        <button class="bp-tool-btn" id="bpToolFill" onclick="setBpTool('fill')" title="Заливка">🪣</button>
-        <button class="bp-tool-btn" id="bpToolEraser" onclick="setBpTool('eraser')" title="Ластик">🧹</button>
-        <div class="bp-sep"></div>
-        <div class="bp-size-wrap">
-          <span class="bp-size-label">Размер</span>
-          <input type="range" id="bpSize" min="1" max="60" value="8">
-          <span id="bpSizeVal">8</span>
-        </div>
-        <div class="bp-sep"></div>
-        <div class="bp-opacity-wrap">
-          <span class="bp-size-label">Прозр.</span>
-          <input type="range" id="bpOpacity" min="1" max="100" value="100">
-        </div>
+      <div class="bp-toolbar" role="group" aria-label="Инструменты рисования">
+        <button type="button" class="bp-tool-btn active" id="bpToolBrush" onclick="setBpTool('brush')" aria-label="Кисть" aria-pressed="true" title="Кисть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20c0-3 1-5 4-5l2 2c0 3-2 4-6 3Zm5-5L18 4a1.5 1.5 0 0 1 2 2l-9 11"/></svg></button>
+        <button type="button" class="bp-tool-btn" id="bpToolLine" onclick="setBpTool('line')" aria-label="Линия" aria-pressed="false" title="Линия"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5"/></svg></button>
+        <button type="button" class="bp-tool-btn" id="bpToolRect" onclick="setBpTool('rect')" aria-label="Прямоугольник" aria-pressed="false" title="Прямоугольник"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="16" height="12"/></svg></button>
+        <button type="button" class="bp-tool-btn" id="bpToolCircle" onclick="setBpTool('circle')" aria-label="Овал" aria-pressed="false" title="Овал"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="12" rx="8" ry="6"/></svg></button>
+        <button type="button" class="bp-tool-btn" id="bpToolFill" onclick="setBpTool('fill')" aria-label="Заливка" aria-pressed="false" title="Заливка"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 13 6-7 7 6-6 7-7-6Zm3-3 4 3m9 0c1 1 3 3 3 5a2 2 0 1 1-4 0c0-2 1-3 1-5Z"/></svg></button>
+        <button type="button" class="bp-tool-btn" id="bpToolEraser" onclick="setBpTool('eraser')" aria-label="Ластик" aria-pressed="false" title="Ластик"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 15 10-11 8 7-8 9H7l-5-5Zm7-7 8 7m-5 5h9"/></svg></button>
       </div>
-
-      <!-- Colors row -->
+      <div class="bp-sliders">
+        <label for="bpSize">Размер <output id="bpSizeVal">8</output></label>
+        <input type="range" id="bpSize" min="1" max="60" value="8">
+        <label for="bpOpacity">Прозрачность</label>
+        <input type="range" id="bpOpacity" min="1" max="100" value="100">
+      </div>
       <div class="bp-colors-row">
-        <!-- Spectrum -->
-        <div class="bp-spectrum-wrap">
+        <div class="bp-spectrum-wrap" aria-hidden="true">
           <canvas id="bpSpectrum" width="180" height="20"></canvas>
-          <div id="bpSpectrumThumb" style="left:0px;"></div>
+          <div id="bpSpectrumThumb"></div>
         </div>
-        <!-- Brightness -->
-        <canvas id="bpBrightness" width="100" height="12"></canvas>
-        <!-- Preview + hex -->
-        <div class="bp-color-preview" id="bpColorPreview" onclick="document.getElementById('bpColorHidden').click()"></div>
-        <input type="color" id="bpColorHidden" style="display:none" oninput="onBpColorPicker(this.value)">
-        <input type="text" id="bpColorHex" value="#ffffff" maxlength="7" onchange="onBpHexInput(this.value)" spellcheck="false">
+        <canvas id="bpBrightness" width="100" height="12" aria-hidden="true"></canvas>
+        <span id="bpColorPreview" hidden></span>
+        <input aria-label="Выбрать цвет" type="color" id="bpColorHidden" value="#ffffff" oninput="onBpColorPicker(this.value)">
+        <input aria-label="Код цвета" type="text" id="bpColorHex" value="#ffffff" maxlength="7" onchange="onBpHexInput(this.value)" spellcheck="false">
       </div>
-
-      <!-- Palette -->
-      <div class="bp-palette" id="bpPalette"></div>
-
-      <!-- Backgrounds -->
+      <div class="bp-palette" id="bpPalette" role="group" aria-label="Готовые цвета"></div>
       <div class="bp-bg-section">
-        <span class="bp-bg-label">Фон:</span>
-        <div class="bp-bg-list" id="bpBgColors"></div>
+        <span class="bp-kicker">Подложка</span>
+        <div class="bp-bg-list" id="bpBgColors" role="group" aria-label="Готовые подложки"></div>
+      </div>
+      <div class="bp-utility">
+        <button type="button" class="bp-btn-secondary" onclick="undoBpCanvas()" aria-keyshortcuts="Control+z">Отменить штрих</button>
+        <button type="button" class="bp-btn-secondary" onclick="clearBpCanvas()">На чистый лист</button>
       </div>
     </div>
-
-    <!-- Footer -->
-    <div class="bp-footer">
-      <div class="bp-footer-left">
-        <button class="bp-btn-secondary" onclick="undoBpCanvas()" title="Ctrl+Z">↩ Отмена</button>
-        <button class="bp-btn-danger" onclick="clearBpCanvas()">🗑 Очистить</button>
+    <footer class="bp-footer">
+      <p id="bpStatus" role="status" aria-live="polite"></p>
+      <div class="bp-footer-actions">
+        <button type="button" class="bp-btn-secondary" onclick="closeBannerPaint()">Отмена</button>
+        <button type="button" class="bp-btn-primary" id="bpSaveBtn" onclick="saveBannerPaint()">Сохранить</button>
       </div>
-      <div class="bp-footer-right">
-        <button class="bp-btn-secondary" onclick="closeBannerPaint()">Закрыть</button>
-        <button class="bp-btn-primary" id="bpSaveBtn" onclick="saveBannerPaint()">Сохранить</button>
-      </div>
-    </div>
+    </footer>
   </div>
 </div>
 
