@@ -1,4 +1,4 @@
-const CACHE = 'mesht-v2';
+const CACHE = 'mesht-v3-account';
 const ASSETS = [
   '/',
   '/index.html',

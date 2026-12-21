@@ -85,6 +85,8 @@ app.get('/.well-known/assetlinks.json', (req, res) => {
 app.use('/api/', apiLimiter);
 app.use('/api/login', authLimiter);
 app.use('/api/register/verify', authLimiter);
+app.use('/api/password/reset', authLimiter);
+app.use('/api/change-password', authLimiter);
 app.use('/api/register/send-code', emailLimiter);
 app.use('/api/password/forgot', emailLimiter);
 
@@ -241,11 +243,24 @@ function generateInviteCode() {
 
 // ========== AUTH ==========
 
+// Consistently address both newly normalized and legacy mixed-case mailboxes.
+function normalizedEmail(value) {
+  if (typeof value !== 'string') return '';
+  const mail = value.trim().toLowerCase();
+  return mail.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail) ? mail : '';
+}
+const emailCollation = { locale: 'en', strength: 2 };
+function closeAccountSessions(account) {
+  const room = io.in('user:' + account._id);
+  room.emit('session_revoked');
+  room.disconnectSockets(true);
+}
+
 // Шаг 1: отправить код на email
 app.post('/api/register/send-code', async (req, res) => {
-  const { email } = req.body;
+  const email = normalizedEmail(req.body.email);
   if (!email) return res.status(400).json({ error: 'Email required' });
-  const existing = await User.findOne({ email, emailVerified: true });
+  const existing = await User.findOne({ email, emailVerified: true }).collation(emailCollation);
   if (existing) return res.status(400).json({ error: 'Email already registered' });
   const code = genCode();
   const expires = new Date(Date.now() + 10 * 60 * 1000);
@@ -263,7 +278,8 @@ app.post('/api/register/send-code', async (req, res) => {
 });
 
 app.post('/api/register/verify', async (req, res) => {
-  const { email, code, username, password } = req.body;
+  const { code, username, password } = req.body;
+  const email = normalizedEmail(req.body.email);
   if (!email || !code || !username || !password) return res.status(400).json({ error: 'All fields required' });
   if (username.length < 3) return res.status(400).json({ error: 'Ник минимум 3 символа' });
   if (password.length < 8) return res.status(400).json({ error: 'Пароль минимум 8 символов' });
@@ -272,7 +288,7 @@ app.post('/api/register/verify', async (req, res) => {
   if (pending.expires < new Date()) return res.status(400).json({ error: 'Код истёк, запросите новый' });
   const takenUsername = await User.findOne({ username });
   if (takenUsername) return res.status(400).json({ error: 'Ник уже занят' });
-  const takenEmail = await User.findOne({ email, emailVerified: true });
+  const takenEmail = await User.findOne({ email, emailVerified: true }).collation(emailCollation);
   if (takenEmail) return res.status(400).json({ error: 'Email уже зарегистрирован' });
   const hashed = await bcrypt.hash(password, 10);
   const newUser = new User({ username, email, password: hashed, emailVerified: true });
@@ -284,8 +300,10 @@ app.post('/api/register/verify', async (req, res) => {
 
 // Вход по email + пароль
 app.post('/api/login', async (req, res) => {
-  const { email, password } = req.body;
-  const user = await User.findOne({ email });
+  const email = normalizedEmail(req.body.email);
+  const { password } = req.body;
+  if (!email || typeof password !== 'string') return res.status(400).json({ error: 'Invalid credentials' });
+  const user = await User.findOne({ email, emailVerified: true }).collation(emailCollation);
   if (!user || !user.password) return res.status(400).json({ error: 'Invalid credentials' });
   const valid = await bcrypt.compare(password, user.password);
   if (!valid) return res.status(400).json({ error: 'Invalid credentials' });
@@ -333,16 +351,16 @@ app.get('/api/users/:username/profile', authenticateJWT, async (req, res) => {
 
 // Сброс пароля — шаг 1: отправить код
 app.post('/api/password/forgot', async (req, res) => {
-  const { email } = req.body;
+  const email = normalizedEmail(req.body.email);
   if (!email) return res.status(400).json({ error: 'Email required' });
-  const user = await User.findOne({ email, emailVerified: true });
+  const user = await User.findOne({ email, emailVerified: true }).collation(emailCollation);
   if (!user) return res.status(400).json({ error: 'Email not found' });
   const code = genCode();
   user.resetCode = code;
   user.resetExpires = new Date(Date.now() + 10 * 60 * 1000);
   await user.save();
   try {
-  await sendMail(email, 'Reset password', `<h2>Enter the code to reset the password: <b>${code}</b></h2><p>valid for 10 minutes.</p>`);
+  await sendMail(email, 'Сброс пароля — Mesht', `<h2>Mesht</h2><p>Код для сброса пароля: <b>${code}</b></p><p>Действует 10 минут. Если вы не запрашивали сброс, ничего делать не нужно.</p>`);
 } catch (e) {
   return res.status(503).json({ error: 'Почтовый сервис недоступен. Попробуйте позже.' });
 }
@@ -351,17 +369,20 @@ app.post('/api/password/forgot', async (req, res) => {
 
 // Сброс пароля — шаг 2: ввести код + новый пароль (без авторизации)
 app.post('/api/password/reset', async (req, res) => {
-  const { email, code, newPassword } = req.body;
-  if (!email || !code || !newPassword) return res.status(400).json({ error: 'Все поля обязательны' });
+  const email = normalizedEmail(req.body.email);
+  const { code, newPassword } = req.body;
+  if (!email || typeof code !== 'string' || typeof newPassword !== 'string') return res.status(400).json({ error: 'Все поля обязательны' });
   if (newPassword.length < 8) return res.status(400).json({ error: 'Пароль минимум 8 символов' });
-  const user = await User.findOne({ email: email.toLowerCase() });
-  if (!user) return res.status(400).json({ error: 'Email не найден' });
-  if (!user.resetCode || user.resetCode !== code) return res.status(400).json({ error: 'Неверный код' });
-  if (!user.resetExpires || user.resetExpires < new Date()) return res.status(400).json({ error: 'Код истёк, запросите новый' });
-  user.password = await bcrypt.hash(newPassword, 10);
-  user.resetCode = null;
-  user.resetExpires = null;
-  await user.save();
+  const criteria = { email, emailVerified: true, resetCode: code, resetExpires: { $gt: new Date() } };
+  const invalid = () => res.status(400).json({ error: 'Код неверный или истёк, запросите новый' });
+  if (!/^\d{6}$/.test(code) || !(await User.exists(criteria).collation(emailCollation))) return invalid();
+  const hash = await bcrypt.hash(newPassword, 10);
+  // Consume the same still-valid code just once and revoke all preceding sessions.
+  const user = await User.findOneAndUpdate({ ...criteria, resetExpires: { $gt: new Date() } }, {
+    $set: { password: hash, resetCode: null, resetExpires: null }, $inc: { tokenVersion: 1 }
+  }).collation(emailCollation);
+  if (!user) return invalid();
+  closeAccountSessions(user);
   res.json({ ok: true, message: 'Пароль изменён' });
 });
 
@@ -385,14 +406,17 @@ app.delete('/api/me', authenticateJWT, async (req, res) => {
 
 app.post('/api/change-password', authenticateJWT, async (req, res) => {
   const { oldPassword, newPassword } = req.body;
-  if (!oldPassword || !newPassword) return res.status(400).json({ error: 'All fields required' });
+  if (typeof oldPassword !== 'string' || !oldPassword || typeof newPassword !== 'string') return res.status(400).json({ error: 'Укажите текущий и новый пароли' });
   if (newPassword.length < 8) return res.status(400).json({ error: 'Password too short' });
   const user = await User.findOne({ username: req.user.username });
   const valid = await bcrypt.compare(oldPassword, user.password);
   if (!valid) return res.status(400).json({ error: 'Неверный текущий пароль' });
-  user.password = await bcrypt.hash(newPassword, 10);
-  user.tokenVersion = (user.tokenVersion || 0) + 1; // инвалидируем все старые токены
-  await user.save();
+  const hash = await bcrypt.hash(newPassword, 10);
+  const result = await User.updateOne({ _id: user._id, password: user.password }, {
+    $set: { password: hash, resetCode: null, resetExpires: null }, $inc: { tokenVersion: 1 }
+  });
+  if (!result.modifiedCount) return res.status(409).json({ error: 'Пароль уже изменён, войдите заново' });
+  closeAccountSessions(user);
   res.json({ message: 'Пароль изменён. Войдите заново.' });
 });
 

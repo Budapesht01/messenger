@@ -63,7 +63,7 @@
 
         <!-- Регистрация шаг 2: код + ник + пароль -->
         <div id="regStep2" style="display:none;">
-            <input type="text" id="regCode" placeholder="Код из письма" autocomplete="off" maxlength="6">
+            <input type="text" id="regCode" placeholder="Код из письма" autocomplete="one-time-code" inputmode="numeric" maxlength="6">
             <input type="text" id="regUsername" placeholder="Придумайте ник" autocomplete="username">
             <div class="auth-hint">Минимум 3 символа</div>
             <input type="password" id="regPassword" placeholder="Придумайте пароль" autocomplete="new-password">
@@ -85,7 +85,7 @@
 
         <!-- Сброс пароля шаг 2: код + новый пароль -->
         <div id="forgotStep2" style="display:none;">
-            <input type="text" id="resetCode" placeholder="Код из письма" autocomplete="off" maxlength="6">
+            <input type="text" id="resetCode" placeholder="Код из письма" autocomplete="one-time-code" inputmode="numeric" maxlength="6">
             <input type="password" id="resetNewPassword" placeholder="Новый пароль" autocomplete="new-password">
             <div class="auth-buttons">
                 <button type="button" onclick="showForgotStep1()">Назад</button>
@@ -684,17 +684,16 @@
             <h3>Сменить пароль</h3>
             <button class="modal-close" onclick="closeChangePasswordModal()">✕</button>
         </div>
-        <div class="modal-body" id="changePwdBody">
-            <p style="font-size:13px; color:var(--text-secondary); margin-bottom:12px;">Код отправим на ваш Email</p>
-            <button class="primary-btn" onclick="sendChangePwdCode()">Отправить код</button>
-        </div>
-        <div id="changePwdStep2" style="display:none;" class="modal-body">
-            <input type="text" id="changePwdCode" placeholder="Код из письма" class="modal-input" maxlength="6">
-            <input type="password" id="changePwdNew" placeholder="Новый пароль" class="modal-input">
+        <form class="modal-body" id="changePwdForm" onsubmit="changeWithCurrent(event)">
+            <input id="changePwdCurrent" class="modal-input" type="password" placeholder="Текущий пароль" aria-label="Текущий пароль" autocomplete="current-password" required>
+            <input id="changePwdNew" class="modal-input" type="password" placeholder="Новый пароль" aria-label="Новый пароль" autocomplete="new-password" minlength="8" required>
+            <p class="auth-hint">Минимум 8 символов. После смены нужно будет войти заново.</p>
             <div class="modal-footer">
-                <button class="primary-btn" onclick="confirmChangePassword()">Сохранить</button>
+                <button class="secondary-btn" type="button" onclick="recoverFromSettings()">Не помню пароль</button>
+                <button class="primary-btn" type="submit">Сохранить</button>
             </div>
-        </div>
+            <div id="changePwdError" class="error" role="status" aria-live="polite"></div>
+        </form>
     </div>
 </div>
     <!-- Панель настроек (TG-стиль) -->

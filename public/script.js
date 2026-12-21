@@ -114,40 +114,56 @@ async function resetPassword() {
     if (!newPassword || newPassword.length < 8) return showError('Пароль минимум 8 символов');
     const res = await fetch('/api/password/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, code, newPassword }) });
     const data = await res.json();
-    if (res.ok) { showLoginForm(); showError('Пароль изменён, войдите заново'); }
+    if (res.ok) {
+        document.getElementById('resetCode').value = '';
+        document.getElementById('resetNewPassword').value = '';
+        document.getElementById('loginEmail').value = email;
+        document.getElementById('loginPassword').value = '';
+        showLoginForm(); showError('Пароль изменён, войдите заново');
+    }
     else showError(data.error === 'Invalid code' ? 'Неверный код' : data.error === 'Code expired' ? 'Код истёк' : data.error);
 }
 
 // === Смена пароля из настроек ===
 function showChangePasswordModal() {
+    document.getElementById('changePwdForm').reset();
+    document.getElementById('changePwdError').textContent = '';
     document.getElementById('changePasswordModal').classList.add('open');
-    document.getElementById('changePwdBody').style.display = '';
-    document.getElementById('changePwdStep2').style.display = 'none';
-    document.getElementById('changePwdCode').value = '';
-    document.getElementById('changePwdNew').value = '';
+    document.getElementById('changePwdCurrent').focus();
 }
 function closeChangePasswordModal() {
     document.getElementById('changePasswordModal').classList.remove('open');
+    document.getElementById('changePwdForm').reset();
 }
-async function sendChangePwdCode() {
-    const res = await fetch('/api/me', { headers: { Authorization: 'Bearer ' + localStorage.getItem('token') } });
-    const me = await res.json();
-    const r = await fetch('/api/password/forgot', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: me.email }) });
-    if (r.ok) {
-        document.getElementById('changePwdBody').style.display = 'none';
-        document.getElementById('changePwdStep2').style.display = '';
-    }
+function recoverFromSettings() {
+    logout();
+    showForgotStep1();
+    document.getElementById('forgotEmail').focus();
 }
-async function confirmChangePassword() {
-    const res = await fetch('/api/me', { headers: { Authorization: 'Bearer ' + localStorage.getItem('token') } });
-    const me = await res.json();
-    const code = document.getElementById('changePwdCode').value.trim();
+async function changeWithCurrent(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const button = form.querySelector('button[type="submit"]');
+    const error = document.getElementById('changePwdError');
+    const oldPassword = document.getElementById('changePwdCurrent').value;
     const newPassword = document.getElementById('changePwdNew').value;
-    if (!code) return alert('Введите код');
-    if (!newPassword || newPassword.length < 8) return alert('Пароль минимум 8 символов');
-    const r = await fetch('/api/password/reset', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: me.email, code, newPassword }) });
-    if (r.ok) { closeChangePasswordModal(); alert('Пароль изменён!'); logout(); }
-    else { const d = await r.json(); alert(d.error); }
+    error.textContent = '';
+    button.disabled = true;
+    try {
+        const response = await fetch('/api/change-password', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem('token') },
+            body: JSON.stringify({ oldPassword, newPassword })
+        });
+        if (!response.ok) {
+            const body = await response.json();
+            error.textContent = body.error || 'Не удалось изменить пароль';
+            return;
+        }
+        logout();
+        showError('Пароль изменён. Войдите с новым паролем.');
+    } catch { error.textContent = 'Нет связи с сервером. Попробуйте ещё раз.'; }
+    finally { button.disabled = false; }
 }
 
 function loginSuccess(token, user) {
@@ -168,19 +184,37 @@ function loginSuccess(token, user) {
     currentChat = null;
     currentGroupId = null;
     currentChannelId = null;
+    if (window.innerWidth <= 768) {
+        document.getElementById('sidebar').classList.add('open');
+        document.getElementById('noChatSelected').style.display = 'none';
+    }
 }
 
 function logout() {
     localStorage.removeItem('token'); localStorage.removeItem('user');
     if (socket) socket.disconnect();
     authDiv.style.display = 'flex'; chatDiv.style.display = 'none';
-    currentUser = null; currentChat = null; currentGroupId = null;
+    currentUser = null; currentChat = null; currentGroupId = null; currentChannelId = null;
+    closeChangePasswordModal();
+    closeSettingsPanel();
+    closeBurgerMenu();
+    document.querySelectorAll('#auth input[type=password], #auth input[autocomplete="one-time-code"]').forEach(el => { el.value = ''; });
+    showLoginForm();
 }
 
 // ========== Socket ==========
 function initSocket(token) {
     socket = io({ auth: { token } });
     socket.on('connect', () => console.log('connected'));
+    socket.on('session_revoked', () => {
+        logout();
+        showError('Пароль изменён. Войдите с новым паролем.');
+    });
+    socket.on('connect_error', err => {
+        if (['Invalid token', 'Token revoked', 'User not found'].includes(err.message)) {
+            logout(); showError('Сеанс завершён. Войдите снова.');
+        }
+    });
     socket.on('history', () => {});
     registerGroupUpdatedHandler();
 
@@ -2281,7 +2315,7 @@ if (isAdmin) {
             document.getElementById('noChatSelected').style.display = 'none';
         }
     }
-    if (Notification.permission !== 'granted') Notification.requestPermission();
+    if (typeof Notification !== 'undefined' && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
     initEmojiPicker();
     if (window.visualViewport) {
         window.visualViewport.addEventListener('resize', () => {
@@ -4167,7 +4201,7 @@ let _onboardStep = 1;
 const _onboardTotal = 4;
 
 function showOnboarding() {
-    if (localStorage.getItem('onboardingDone')) return;
+    if (!currentUser || localStorage.getItem('onboardingDone')) return;
     _onboardStep = 1;
     const overlay = document.getElementById('onboardingOverlay');
     if (!overlay) return;
@@ -4243,7 +4277,7 @@ window.loginSuccess = function(token, user) {
     // Update notif button
     setTimeout(() => {
         const btn = document.getElementById('notifPermBtn');
-        if (btn && Notification.permission === 'granted') btn.textContent = '✅ Уведомления включены';
+        if (btn && typeof Notification !== 'undefined' && Notification.permission === 'granted') btn.textContent = '✅ Уведомления включены';
     }, 500);
 };
 
