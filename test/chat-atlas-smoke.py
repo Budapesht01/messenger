@@ -13,7 +13,7 @@ fixture=Path(__file__).with_name('dm-notice-smoke.py')
 spec=importlib.util.spec_from_file_location('notice',fixture);t=importlib.util.module_from_spec(spec);spec.loader.exec_module(t)
 def checks(browser,base,pw,width):
     ids=['paper','manuscript','archive','cyanotype','binding','dark','light','aurora','ember','forest','rose']
-    count=0
+    count=0;minratio=21
     c=browser.new_context(viewport={'width':width,'height':844},has_touch=width<600,is_mobile=width<600,service_workers='block',reduced_motion='reduce')
     try:
         c.route('**/*',lambda r:r.continue_() if r.request.url.startswith(base+'/') else r.abort())
@@ -39,8 +39,8 @@ def checks(browser,base,pw,width):
             expect(p.locator('#messageInput')).to_be_visible()
         def actual(expected):
             vals=p.evaluate("""()=>['messages','channelPostsList'].map(id=>getComputedStyle(document.getElementById(id)).backgroundImage)""")
-            if expected=='plain':assert all(not any(x in s for x in ('url(','gradient(')) for s in vals),vals
-            else: assert all('/wallpapers/'+expected+'.svg' in s for s in vals),vals
+            if expected=='plain':assert vals==['none','none'],vals
+            else: assert all('/wallpapers/'+expected+'.webp' in x and '/wallpapers/'+expected+'.svg' in x for x in vals),vals
             p.wait_for_function('document.documentElement.scrollWidth <= innerWidth',timeout=1500)
             assert p.locator('#messages').evaluate("e => getComputedStyle(e).animationName")=='none'
         def choose_theme(i):
@@ -53,6 +53,20 @@ def checks(browser,base,pw,width):
             if i=='paper':
                 p.locator('#messageInput').fill('Привет! Проверяем фоны.');p.locator('#sendBtn').click();expect(p.locator('#messages .message.own').last).to_be_visible()
             assert p.evaluate("async id=>{let r=await fetch('/wallpapers/'+id+'.svg');let t=await r.text();return r.ok && new DOMParser().parseFromString(t,'image/svg+xml').documentElement.nodeName==='svg'}",i)
+            assert p.evaluate("""async id=>{const img=new Image();img.src='/wallpapers/'+id+'.webp';await img.decode();return img.naturalWidth>=265&&img.naturalHeight>=150}""",i)
+            # Contrast at maximum wallpaper impact: the real bubble backgrounds
+            # must be opaque. Chromium provides the owned and received colors.
+            expect(p.locator('#messages .message.own').last).to_be_visible()
+            expect(p.locator('#messages .message:not(.own)').last).to_be_visible()
+            result=p.evaluate(r"""()=>Array.from(document.querySelectorAll('#messages .message .message-text')).map(t=>{
+              const bubble=t.closest('.message-bubble'), fg=getComputedStyle(t).color, bg=getComputedStyle(bubble).backgroundColor;
+              const rgb=s=>s.match(/[.\d]+/g).map(Number);
+              const [fgV,bgV]=[rgb(fg),rgb(bg)]; const lum=n=>n.slice(0,3).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4}).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0);
+              const [l,h]=[lum(fgV),lum(bgV)].sort((a,b)=>a-b);
+              return [(h+.05)/(l+.05),fgV[3]??1,bgV[3]??1,fg,bg];
+            })""")
+            assert len(result)>=2 and all(x[0]>=4.5 and x[1]==1 and x[2]==1 for x in result),(width,i,result)
+            minratio=min(minratio,min(x[0] for x in result))
             if os.getenv('ATLAS_SCREENSHOTS') and width==390:
                 expect(p.locator('#messages .message.own').last).to_be_visible();p.screenshot(path=str(Path(os.getenv('ATLAS_SCREENSHOTS'))/(i+'.png')))
             count+=1
@@ -68,11 +82,20 @@ def checks(browser,base,pw,width):
         p.locator('.tab-btn[data-tab="channels"]').click()
         p.locator('#channelsList .channel-item').filter(has_text='Atlas test').click()
         expect(p.locator('#channelPostsList')).to_be_visible();actual('dark')
+        p.emulate_media(contrast='more')
+        actual('plain')
         assert not errors,errors
     finally:c.close()
-    print(f'PASS {width}px / {count} theme/chat combinations; custom persistence, plain and automatic; no page errors.',flush=True)
+    print(f'PASS {width}px / {count} theme/chat combinations; custom persistence, plain and automatic; min text contrast {minratio:.2f}:1, no page errors.',flush=True)
 if __name__=='__main__':
-    port,start,root,wait_until,seed=t.port,t.start,t.root,t.wait_until,t.seed
+    port,start,root,wait_until=t.port,t.start,t.root,t.wait_until
+    seed=t.seed.replace('  await db.disconnect();', """
+      await db.connection.collection('messages').insertOne({
+        from:'qaink',to:'qafoil',text:'Вижу, фон не мешает читать.',
+        timestamp:new Date(),readBy:['qafoil'],avatar:'✉',deleted:false,groupId:null
+      });
+      await db.disconnect();
+    """)
     for width in map(int,os.getenv('ATLAS_WIDTHS','320,390,1280').split(',')):
       with ExitStack() as st:
         tmp=Path(st.enter_context(tempfile.TemporaryDirectory(prefix='mesht-atlas-')))

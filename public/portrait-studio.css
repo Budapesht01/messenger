@@ -57,3 +57,11 @@
 #avatarCropperOverlay button {flex:1;min-height:44px;background:transparent;color:inherit;padding:5px;border:1px solid var(--border-strong,var(--border));border-radius:4px;font:inherit;}
 #avatarCropperOverlay #cropApply {background:var(--text-primary);color:var(--bg-sidebar,var(--glass-sidebar));}
 #avatarCropperOverlay :focus-visible {outline:2px solid var(--accent);outline-offset:1px;}
+/* Frame collections keep the original engravings and the sculpted release distinct. */
+#portraitStudio .pt-shelves:not([hidden]) {display:flex;flex-wrap:wrap;gap:6px;margin:-3px 0 8px;}
+#portraitStudio .pt-shelves button {color:var(--text-secondary);border:1px solid var(--border);border-radius:4px;padding:5px 7px;min-height:44px;background:transparent;font-size:12px;}
+#portraitStudio .pt-shelves [aria-pressed=true] {background:var(--glass-card);border-color:currentColor;color:var(--text-primary);font-weight:680;}
+#portraitStudio .pt-grid-sculpted {grid-template-columns:repeat(4,minmax(0,1fr));}
+#portraitStudio .pt-grid-sculpted .pt-choice img {width:min(100%,52px);}
+#portraitStudio .pt-grid-sculpted .pt-choice span {font-size:clamp(10px,2.9vw,12px);}
+@media(min-height:600px){#portraitStudio .pt-stage-sculpted img {width:clamp(98px,32vw,124px);}}

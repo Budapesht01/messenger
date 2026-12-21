@@ -1,0 +1,26 @@
+#bpTemplateGallery{color:var(--text-primary);border:1px solid var(--glass-border,var(--border-color,#777));border-inline-start:3px solid var(--accent);border-radius:8px;min-width:0;background:var(--glass-input);font-size:14px}
+#bpTemplateGallery summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px;padding:8px 12px;cursor:pointer;list-style:none;font-weight:650}
+#bpTemplateGallery summary::-webkit-details-marker{display:none}
+#bpTemplateGallery summary::after{content:'+';font:22px/1 ui-monospace,monospace;color:var(--accent)}
+#bpTemplateGallery[open] summary::after{content:'−'}
+#bpTemplateGallery summary span{flex:1}
+#bpTemplateGallery summary small,#bpTemplateCount{font:11px/1.35 ui-monospace,monospace;letter-spacing:.07em;color:var(--text-secondary)}
+.bp-template-panel{display:grid;gap:8px;padding:0 10px 12px;min-width:0}
+.bp-template-panel label{font-size:12px;color:var(--text-secondary)}
+#bpTemplateCollection,.bp-template-panel button{color:var(--text-primary);background:var(--glass-input);border:1px solid var(--glass-border,var(--border-color,#777));border-radius:5px;font:inherit;min-height:40px}
+#bpTemplateCollection{padding-inline:6px;max-width:100%;width:100%;min-height:44px}
+#bpTemplateCollection option{color:CanvasText;background:Canvas}
+.bp-template-cover{margin:0;display:grid;gap:5px}
+#bpTemplatePreview{display:block;width:100%;aspect-ratio:4/1;height:auto;background:var(--glass-sidebar);border-radius:3px}
+.bp-template-cover figcaption{display:flex;justify-content:space-between;gap:6px;align-items:center}
+#bpTemplateName{font-weight:650}
+#bpTemplateApply{background:var(--accent);color:var(--on-accent,var(--glass-sidebar));min-height:44px;font-weight:700}
+#bpTemplateApply:disabled{opacity:.55}
+#bpTemplateGrid{min-width:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;grid-auto-rows:max-content;max-height:clamp(110px,29vh,255px);overflow-y:auto;gap:6px;padding:2px;scrollbar-width:thin}
+#bpTemplateGrid button{min-width:0;overflow:hidden;padding:0;cursor:pointer;text-align:start}
+#bpTemplateGrid button canvas{width:100%;height:auto;display:block}
+#bpTemplateGrid button span{display:block;font-size:12px;line-height:1.35;padding:3px 5px}
+#bpTemplateGrid [aria-pressed=true]{border:2px solid var(--accent);background:var(--accent-dim)}
+#bpTemplateGallery [hidden]{display:none}
+#bpTemplateLive{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media(min-width:650px){#bpTemplateGrid{grid-template-columns:repeat(3,minmax(0,1fr))}}

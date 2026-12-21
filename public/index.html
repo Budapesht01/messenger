@@ -18,9 +18,15 @@
     <link rel="stylesheet" href="/paper-picker.css?v=paper1">
     <link rel="stylesheet" href="/astra-paper.css?v=paper2">
     <link rel="stylesheet" href="/dm-notices.css?v=1">
-    <link rel="stylesheet" href="/chat-atlas.css?v=atlas1">
+    <link rel="stylesheet" href="/chat-atlas.css?v=atlas2">
     <link rel="stylesheet" href="/mesht-mobile.css?v=2">
+    <link rel="stylesheet" href="/mesht-settings.css?v=1">
+    <script src="/mesht-preferences.js?v=1"></script>
+    <script src="/mesht-dialogs.js?v=1"></script>
     <script defer src="/mesht-mobile.js?v=2"></script>
+    <link rel="stylesheet" href="/banner-gallery.css?v=1">
+    <script defer src="/banner-plates-index.js?v=1"></script>
+    <script defer src="/banner-gallery.js?v=1"></script>
 </head>
 <body>
 
@@ -365,7 +371,7 @@
                 <button class="emoji-toggle-btn" id="emojiToggleBtn" aria-label="Эмодзи"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><circle cx="12" cy="12" r="10"/><path d="M8 13s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg></button>
                 <button class="image-upload-btn" onclick="document.getElementById('imageUploadInput').click()" title="Отправить фото"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"/></svg></button>
                 <input type="file" id="imageUploadInput" accept="image/*" style="display:none;">
-                <input type="text" id="messageInput" aria-label="Сообщение" placeholder="Выберите чат...">
+                <textarea rows="1" id="messageInput" aria-label="Сообщение" placeholder="Выберите чат..." enterkeyhint="send"></textarea>
                 <!-- Панель записи голоса (скрыта по умолчанию) -->
                 <div id="voiceRecordingBar" style="display:none;align-items:center;gap:8px;flex:1;padding:0 8px;">
                     <button id="voiceCancelBtn" onclick="cancelVoiceRecord()" style="background:none;border:none;color:var(--danger,#f36a6a);cursor:pointer;font-size:13px;white-space:nowrap;">Отмена</button>
@@ -442,7 +448,7 @@
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"/></svg>
                         </button>
                         <input type="file" id="postImageInput" accept="image/*" style="display:none;" onchange="previewPostImage(this)">
-                        <input type="text" id="postTextInput" aria-label="Текст публикации" placeholder="Сообщение...">
+                        <textarea rows="1" id="postTextInput" aria-label="Текст публикации" placeholder="Сообщение..." enterkeyhint="send"></textarea>
                         <button id="postSendBtn" aria-label="Опубликовать" class="send-btn" onclick="submitPost()">
                             <svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><path d="M2 21l21-9L2 3v7l15 2-15 2v7z"/></svg>
                         </button>
@@ -609,7 +615,7 @@
                 </div>
                 <!-- Danger zone -->
                 <div style="border-top:1px solid var(--border); padding-top:14px;">
-                    <button class="logout-btn" onclick="deleteGroup(); closeGroupSettings();" style="width:100%;">Удалить группу</button>
+                    <button class="logout-btn" onclick="deleteGroup()" style="width:100%;">Удалить группу</button>
                 </div>
             </div>
             <div class="modal-footer">
@@ -622,7 +628,7 @@
     <!-- Image modal -->
     <div class="modal-overlay" id="imageModal" onclick="closeImageModal()">
         <div style="position:relative;" onclick="event.stopPropagation()">
-            <img id="imageModalImg" src="" style="max-width:90vw;max-height:85vh;border-radius:12px;display:block;">
+            <img id="imageModalImg" referrerpolicy="no-referrer" alt="Фото" src="" style="max-width:90vw;max-height:85vh;border-radius:12px;display:block;">
             <button onclick="closeImageModal()" style="position:absolute;top:-12px;right:-12px;background:#1a1a1a;border:none;color:#fff;font-size:18px;width:32px;height:32px;border-radius:50%;cursor:pointer;">✕</button>
         </div>
     </div>
@@ -643,22 +649,6 @@
         </div>
     </div>
 
-    <!-- Delete message modal -->
-    <div class="modal-overlay" id="deleteMsgModal" role="dialog" aria-modal="true" aria-labelledby="deleteMsgTitle">
-        <div class="modal-card narrow">
-            <div class="modal-header">
-                <h3 id="deleteMsgTitle">Удалить сообщения?</h3>
-                <button class="modal-close" aria-label="Закрыть" onclick="document.getElementById('deleteMsgModal').classList.remove('open')">✕</button>
-            </div>
-            <div class="modal-body" style="text-align:center;padding:20px;">
-                <p style="color:var(--text-secondary);font-size:14px;">Сообщение будет удалено у всех участников чата.</p>
-            </div>
-            <div class="modal-footer">
-                <button class="secondary-btn" id="deleteMsgCancelBtn">Отмена</button>
-                <button class="logout-btn" id="deleteMsgConfirmBtn" style="width:auto;margin-top:0;">Удалить</button>
-            </div>
-        </div>
-    </div>
 <!-- ===== ЗВОНОК UI ===== -->
 <div id="callOverlay" role="dialog" aria-labelledby="callUsername">
     <div class="call-card">
@@ -714,22 +704,6 @@
         </div>
     </div>
 </div>
-    <!-- ===== CONFIRM MODAL ===== -->
-<div class="modal-overlay" id="confirmModal">
-    <div class="modal-card narrow">
-        <div class="modal-header">
-            <h3 id="confirmTitle">Подтверждение</h3>
-        </div>
-        <div class="modal-body">
-            <p id="confirmText" style="color:var(--text-secondary); font-size:14px; margin:0;"></p>
-        </div>
-        <div class="modal-footer">
-            <button class="secondary-btn" onclick="closeConfirm()">Отмена</button>
-            <button class="primary-btn" id="confirmOkBtn" style="background:#ef4444; box-shadow:none;">Подтвердить</button>
-        </div>
-    </div>
-</div>
-
     <!-- Смена пароля -->
 <div class="modal-overlay" id="changePasswordModal" role="dialog" aria-label="Сменить пароль">
     <div class="modal-card narrow">
@@ -756,7 +730,7 @@
             <button onclick="closeSettingsPanel()" class="settings-back-btn" aria-label="Закрыть настройки">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
             </button>
-            <span>Настройки</span>
+            <span data-mesht-ru="Настройки" data-mesht-en="Settings">Настройки</span>
         </div>
         <!-- Профиль -->
         <div class="settings-profile-block"><svg class="wave" aria-hidden="true" viewBox="0 0 700 340"><use href="#signal"/></svg>
@@ -766,9 +740,29 @@
                 <div class="settings-profile-name" id="settingsUsername">...</div>
             </div>
         </div>
-        <!-- Содержимое (берём то что было) -->
-        <div class="settings-overlay-content">
-            <div class="settings-panel" style="padding:0;">
+        <div class="settings-overlay-content mesht-settings-content">
+            <nav class="mesht-settings-nav" aria-label="Разделы настроек"><button type="button" data-settings-target="settingsAccount"><span data-mesht-ru="Аккаунт" data-mesht-en="Account">Аккаунт</span></button><button type="button" data-settings-target="settingsAppearance"><span data-mesht-ru="Стиль" data-mesht-en="Style">Стиль</span></button><button type="button" data-settings-target="settingsNotifications"><span data-mesht-ru="Звук и сигналы" data-mesht-en="Alerts">Звук и сигналы</span></button><button type="button" data-settings-target="settingsChat"><span data-mesht-ru="Чаты" data-mesht-en="Chats">Чаты</span></button><button type="button" data-settings-target="settingsStorage"><span data-mesht-ru="Память" data-mesht-en="Storage">Память</span></button></nav>
+            <div class="mesht-settings-sections">
+                <section class="mesht-settings-section" aria-labelledby="settingsAccountTitle" id="settingsAccount">
+<div class="mesht-settings-heading"><span class="mesht-settings-num" aria-hidden="true">01</span><div><h2 data-mesht-ru="Аккаунт" data-mesht-en="Account" id="settingsAccountTitle" tabindex="-1">Аккаунт</h2><p data-mesht-ru="Личные данные, пароль и устройства." data-mesht-en="Personal details, password and devices.">Личные данные, пароль и устройства.</p></div></div>
+                <button type="button" class="secondary-btn settings-full-btn" id="accountPassBtn" onclick="MeshtAccount.open()"><svg class="glyph" aria-hidden="true"><use href="#i-settings"/></svg>Аккаунт и сеансы</button>
+                <button class="secondary-btn settings-full-btn" onclick="showChangePasswordModal()">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
+                    Сменить пароль
+                </button>
+ <div class="mesht-settings-account-note"><p data-mesht-ru="Фото и портрет меняются через аватар вверху." data-mesht-en="Change your photo and portrait using the avatar above.">Фото и портрет меняются через аватар вверху.</p></div><details class="mesht-settings-danger"><summary><span data-mesht-ru="Удаление аккаунта" data-mesht-en="Delete account">Удаление аккаунта</span></summary><p data-mesht-ru="Это действие удалит данные аккаунта без возможности восстановления." data-mesht-en="This permanently deletes account data.">Это действие удалит данные аккаунта без возможности восстановления.</p>                <button class="settings-full-btn" style="background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.25);color:#f87171;border-radius:10px;padding:10px 14px;cursor:pointer;font-family:inherit;font-size:13px;display:flex;align-items:center;gap:8px;width:100%;" onclick="confirmDeleteAccount()">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg>
+                    Удалить аккаунт
+                </button>
+</details>
+</section>
+<section class="mesht-settings-section" aria-labelledby="settingsAppearanceTitle" id="settingsAppearance">
+<div class="mesht-settings-heading"><span class="mesht-settings-num" aria-hidden="true">02</span><div><h2 data-mesht-ru="Оформление" data-mesht-en="Appearance" id="settingsAppearanceTitle" tabindex="-1">Оформление</h2><p data-mesht-ru="Тема интерфейса и цвет вашего имени." data-mesht-en="Interface theme and your name colour.">Тема интерфейса и цвет вашего имени.</p></div></div>
+                <div class="theme-section">
+                    <label class="settings-label">Тема оформления</label>
+                    <p class="theme-edition-hint" id="themeGridHint" data-i18n="Пять изданий Mesht. Выбор сохраняется в этом браузере.">Пять изданий Mesht. Выбор сохраняется в этом браузере.</p>
+                    <div class="theme-grid-inline" id="themeGrid" role="group" aria-label="Тема оформления" aria-describedby="themeGridHint"></div>
+                </div>
                 <div class="color-selector">
                     <div id="nickColorLabel" class="settings-label">Цвет ника</div>
                     <div class="color-picker-wrapper">
@@ -795,44 +789,28 @@
                         <label for="nickBlue">Синий</label><input id="nickBlue" type="range" min="0" max="255" value="243">
                     </details>
                 </div>
-                <div class="theme-section">
-                    <label class="settings-label">Тема оформления</label>
-                    <p class="theme-edition-hint" id="themeGridHint" data-i18n="Пять изданий Mesht. Выбор сохраняется в этом браузере.">Пять изданий Mesht. Выбор сохраняется в этом браузере.</p>
-                    <div class="theme-grid-inline" id="themeGrid" role="group" aria-label="Тема оформления" aria-describedby="themeGridHint"></div>
-                </div>
-                <button id="saveProfileBtn" class="primary-btn">Сохранить</button>
-                <hr class="settings-divider">
-                <div class="settings-section-title">Безопасность</div>
-                <button type="button" class="secondary-btn settings-full-btn" id="accountPassBtn" onclick="MeshtAccount.open()"><svg class="glyph" aria-hidden="true"><use href="#i-settings"/></svg>Аккаунт и сеансы</button>
-                <button class="secondary-btn settings-full-btn" onclick="showChangePasswordModal()">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
-                    Сменить пароль
-                </button>
-                <hr class="settings-divider">
-                <div class="settings-section-title">Уведомления</div>
-                <button class="secondary-btn settings-full-btn" id="notifPermBtn" onclick="requestNotifPermission()">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/></svg>
-                    Включить уведомления
-                </button>
-                <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;">
-                    <span style="font-size:13px;color:var(--text-secondary);">Звук уведомлений</span>
-                    <label class="toggle-switch">
-                        <input type="checkbox" id="soundToggle" aria-label="Звук уведомлений" onchange="saveSoundPref(this.checked)" checked>
-                        <span class="toggle-slider"></span>
-                    </label>
-                </div>
-                <hr class="settings-divider">
-                <div class="settings-section-title">Управление аккаунтом</div>
-                <button class="settings-full-btn" style="background:rgba(239,68,68,0.1);border:1px solid rgba(239,68,68,0.25);color:#f87171;border-radius:10px;padding:10px 14px;cursor:pointer;font-family:inherit;font-size:13px;display:flex;align-items:center;gap:8px;width:100%;" onclick="confirmDeleteAccount()">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg>
-                    Удалить аккаунт
-                </button>
-                <hr class="settings-divider">
-                <div class="settings-section-title">Поддержка</div>
-                <a href="https://t.me/Maksimkamolodec" target="_blank" class="secondary-btn settings-full-btn settings-tg-btn">
+<button id="saveProfileBtn" type="button" class="primary-btn"><span data-mesht-ru="Сохранить цвет ника" data-mesht-en="Save name colour">Сохранить цвет ника</span></button>
+</section>
+<section class="mesht-settings-section" aria-labelledby="settingsNotificationsTitle" id="settingsNotifications">
+<div class="mesht-settings-heading"><span class="mesht-settings-num" aria-hidden="true">03</span><div><h2 data-mesht-ru="Уведомления" data-mesht-en="Notifications" id="settingsNotificationsTitle" tabindex="-1">Уведомления</h2><p data-mesht-ru="Настройки действуют в этом браузере." data-mesht-en="Settings apply in this browser.">Настройки действуют в этом браузере.</p></div></div>
+<div class="mesht-settings-rows"><label class="mesht-settings-toggle" for="soundToggle"><span><strong data-mesht-ru="Звук уведомлений" data-mesht-en="Notification sound">Звук уведомлений</strong><small data-mesht-ru="Короткий сигнал на новые уведомления." data-mesht-en="A short sound for incoming notifications.">Короткий сигнал на новые уведомления.</small></span><input type="checkbox" id="soundToggle" class="mesht-settings-check" onchange="saveSoundPref(this.checked)" checked></label><label class="mesht-settings-toggle" for="settingsDmBanners"><span><strong data-mesht-ru="Всплывающие карточки личных сообщений" data-mesht-en="Direct-message banners">Всплывающие карточки личных сообщений</strong><small data-mesht-ru="Карточка внутри Mesht, если открыт другой чат или список чатов." data-mesht-en="A banner inside Mesht when you are in another chat or the chat list.">Карточка внутри Mesht, если открыт другой чат или список чатов.</small></span><input id="settingsDmBanners" type="checkbox" class="mesht-settings-check" checked></label><label class="mesht-settings-toggle" for="settingsOsNotices"><span><strong data-mesht-ru="Системные уведомления" data-mesht-en="System notifications">Системные уведомления</strong><small data-mesht-ru="Для фоновых уведомлений требуется разрешение браузера." data-mesht-en="Background notifications require browser permission.">Для фоновых уведомлений требуется разрешение браузера.</small></span><input id="settingsOsNotices" type="checkbox" class="mesht-settings-check" checked></label></div><div class="mesht-system-notice"><p id="meshtNoticeStatus" class="mesht-settings-help" role="status"></p><button type="button" class="secondary-btn settings-full-btn" id="notifPermBtn" onclick="requestNotifPermission()"><span data-mesht-ru="Разрешить в браузере" data-mesht-en="Allow in browser">Разрешить в браузере</span></button></div>
+</section>
+<section class="mesht-settings-section" aria-labelledby="settingsChatTitle" id="settingsChat">
+<div class="mesht-settings-heading"><span class="mesht-settings-num" aria-hidden="true">04</span><div><h2 data-mesht-ru="Чаты" data-mesht-en="Chats" id="settingsChatTitle" tabindex="-1">Чаты</h2><p data-mesht-ru="Привычки переписки и читаемость." data-mesht-en="Write and read comfortably.">Привычки переписки и читаемость.</p></div></div>
+<div class="mesht-settings-rows"><label class="mesht-settings-toggle" for="settingsTextSize"><span><strong data-mesht-ru="Размер текста" data-mesht-en="Text size">Размер текста</strong><small data-mesht-ru="Меняет сообщения, посты и редактор." data-mesht-en="Changes messages, posts and the composer.">Меняет сообщения, посты и редактор.</small></span><select id="settingsTextSize"><option value="normal" data-mesht-ru="Стандартный" data-mesht-en="Standard">Стандартный</option><option value="medium" data-mesht-ru="Крупный" data-mesht-en="Large">Крупный</option><option value="large" data-mesht-ru="Очень крупный" data-mesht-en="Extra large">Очень крупный</option></select></label><label class="mesht-settings-toggle" for="settingsCompact"><span><strong data-mesht-ru="Компактные сообщения" data-mesht-en="Compact messages">Компактные сообщения</strong><small data-mesht-ru="Меньше пустого места между сообщениями." data-mesht-en="Less spacing between messages.">Меньше пустого места между сообщениями.</small></span><input id="settingsCompact" type="checkbox" class="mesht-settings-check"></label><label class="mesht-settings-toggle" for="settingsEnterSend"><span><strong data-mesht-ru="Отправлять по Enter" data-mesht-en="Enter to send">Отправлять по Enter</strong><small data-mesht-ru="Если выключено, Enter переносит строку. Ctrl или ⌘ + Enter отправляет." data-mesht-en="When off, Enter inserts a line break. Ctrl or ⌘ + Enter still sends.">Если выключено, Enter переносит строку. Ctrl или ⌘ + Enter отправляет.</small></span><input id="settingsEnterSend" type="checkbox" class="mesht-settings-check" checked></label><label class="mesht-settings-toggle" for="settingsMediaPreviews"><span><strong data-mesht-ru="Автоматически показывать фото" data-mesht-en="Show photos automatically">Автоматически показывать фото</strong><small data-mesht-ru="Фото в чатах и каналах можно открывать вручную. Внешние изображения всегда по нажатию." data-mesht-en="Show photos in chats and channels automatically. External images always require a tap.">Фото в чатах и каналах можно открывать вручную. Внешние изображения всегда по нажатию.</small></span><input id="settingsMediaPreviews" type="checkbox" class="mesht-settings-check" checked></label><label class="mesht-settings-toggle" for="settingsReduceMotion"><span><strong data-mesht-ru="Меньше движения" data-mesht-en="Reduce motion">Меньше движения</strong><small data-mesht-ru="Плавные переходы и декоративные эффекты отключаются." data-mesht-en="Disables animated transitions and decorative movement.">Плавные переходы и декоративные эффекты отключаются.</small></span><input id="settingsReduceMotion" type="checkbox" class="mesht-settings-check"></label></div><div class="mesht-chat-sample" aria-hidden="true"><small data-mesht-ru="ПРИМЕР ПЕРЕПИСКИ" data-mesht-en="CHAT PREVIEW">ПРИМЕР ПЕРЕПИСКИ</small><div class="mesht-chat-sample-in"><span data-mesht-ru="Увидимся в чате?" data-mesht-en="See you in chat?">Увидимся в чате?</span></div><div class="mesht-chat-sample-out"><span data-mesht-ru="Да, я на связи." data-mesht-en="Yes, I’m here.">Да, я на связи.</span></div></div>
+</section>
+<section class="mesht-settings-section" aria-labelledby="settingsStorageTitle" id="settingsStorage">
+<div class="mesht-settings-heading"><span class="mesht-settings-num" aria-hidden="true">05</span><div><h2 data-mesht-ru="Память" data-mesht-en="Storage" id="settingsStorageTitle" tabindex="-1">Память</h2><p data-mesht-ru="Кэш устройства и загрузки аккаунта." data-mesht-en="Device cache and account uploads.">Кэш устройства и загрузки аккаунта.</p></div></div>
+
+</section>
+                <footer class="mesht-settings-footer">
+                    <p id="settingsSavedStatus" aria-live="polite"></p>
+                                    <a href="https://t.me/Maksimkamolodec" target="_blank" rel="noopener noreferrer" class="secondary-btn settings-full-btn settings-tg-btn">
                     <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0zm5.562 8.248l-2.04 9.61c-.152.67-.548.835-1.11.52l-3.063-2.257-1.478 1.42c-.164.164-.3.3-.613.3l.218-3.1 5.636-5.092c.245-.218-.054-.34-.38-.122L7.26 14.41l-3.018-.944c-.656-.205-.67-.656.137-.97l11.79-4.55c.545-.2 1.022.133.393.302z"/></svg>
                     Написать в Telegram
                 </a>
+
+                </footer>
             </div>
         </div>
     </div>
@@ -896,14 +874,14 @@
         <button type="button" class="dm-notice-open">Открыть чат</button>
         <button type="button" class="dm-notice-close" aria-label="Закрыть уведомление"><span aria-hidden="true">×</span></button>
     </aside>
-    <link rel="stylesheet" href="/portrait-studio.css?v=1">
-    <script src="/portrait-plates.js?v=1"></script>
-    <script src="/portrait-studio.js?v=1"></script>
+    <link rel="stylesheet" href="/portrait-studio.css?v=2">
+    <script src="/portrait-plates.js?v=2"></script>
+    <script src="/portrait-studio.js?v=2"></script>
     <link rel="stylesheet" href="/mesht-flows.css?v=1">
     <link rel="stylesheet" href="/account-sessions.css?v=1">
     <script src="/account-sessions.js?v=1"></script>
     <script src="/socket.io/socket.io.js"></script>
-    <script src="script.js?v=product2"></script>
+    <script src="script.js?v=atelier1"></script>
     <script>
     // Инициализация пикера аватара для группы
     window.addEventListener('load', () => {
@@ -1209,6 +1187,18 @@
         <canvas id="bpCanvas" width="544" height="136" aria-label="Холст баннера"></canvas>
         <span id="bpCursorPreview" aria-hidden="true"></span>
       </div>
+      <details id="bpTemplateGallery">
+        <summary><span>Готовые обложки</span><small>100 / АТЛАС</small></summary>
+        <div class="bp-template-panel">
+          <label for="bpTemplateCollection">Коллекция · 10 листов в каждой</label>
+          <select id="bpTemplateCollection"></select>
+          <figure class="bp-template-cover"><canvas id="bpTemplatePreview" width="544" height="136" aria-label="Предпросмотр выбранной обложки"></canvas><figcaption><span id="bpTemplateName"></span><span id="bpTemplateCount"></span></figcaption></figure>
+          <button type="button" id="bpTemplateApply" disabled>Нанести на холст</button>
+          <button type="button" id="bpTemplateRetry" hidden>Повторить загрузку</button>
+          <div id="bpTemplateGrid" role="group" aria-label="Макеты этой коллекции"></div>
+          <span id="bpTemplateLive" role="status" aria-live="polite"></span>
+        </div>
+      </details>
       <div class="bp-toolbar" role="group" aria-label="Инструменты рисования">
         <button type="button" class="bp-tool-btn active" id="bpToolBrush" onclick="setBpTool('brush')" aria-label="Кисть" aria-pressed="true" title="Кисть"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20c0-3 1-5 4-5l2 2c0 3-2 4-6 3Zm5-5L18 4a1.5 1.5 0 0 1 2 2l-9 11"/></svg></button>
         <button type="button" class="bp-tool-btn" id="bpToolLine" onclick="setBpTool('line')" aria-label="Линия" aria-pressed="false" title="Линия"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5"/></svg></button>

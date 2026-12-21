@@ -15,6 +15,11 @@ const namesEn=[
  ['Laid paper','Tide','Contour','Blue atlas','Half sun','Night garden','Dunes','Stave','Polar night','Manuscript'],
  ['Keyline','Chain','Perforation','Laurel','Compass','Binding','Seal','Gear','Orbits','Ticks']
 ];
+// A second catalogue uses immutable renders of originally modelled Blender geometry.
+// Keep the original frame numbers and generated SVG bytes exactly as released.
+const sculptedNames=['Серебро','Медь','Бронза','Орех','Известняк','Сланец','Латунь','Стекло'];
+const sculptedNamesEn=['Silver chain','Copper chain','Cast bronze','Walnut','Limestone','Slate','Brass gear','Cut glass'];
+const sculptedCount=sculptedNames.length;
 // ground, field ink, enamel highlight. Animal ink/ivory are deliberately stable across editions.
 const palette=[
  ['#e1c8a4','#887560','#cb4f36'],['#7fa6a1','#426969','#fdc378'],['#a2a380','#535e49','#f8ca7b'],
@@ -67,13 +72,30 @@ const frames=[
  a=>ring(55,ink,.95)+ring(52,ink,.95)+spin(50,dot(60,6.3,2.65,a))+spin(219,dot(60,8,2,ink)),
  a=>ring(54,ink,.8)+repeat(48,i=>spin(i*7.5,line('M60 4v'+(i%4?2.8:5.7),ink,i%4?.75:1.55)))
 ];
-function valid(k){return Array.isArray(k)&&k.length===3&&k.every(i=>Number.isInteger(i)&&i>=0&&i<10);}
-function fromPath(v){const m=typeof v==='string' && /^\/portraits\/v1\/([0-9])-([0-9])-([0-9])\.svg$/.exec(v);return m?m.slice(1).map(Number):null;}
-function path(k){if(!valid(k))throw new RangeError('Invalid portrait');return '/portraits/v1/'+k.join('-')+'.svg';}
-function image(k){
+function valid(k){return Array.isArray(k)&&k.length===3&&
+ Number.isInteger(k[0])&&k[0]>=0&&k[0]<10&&Number.isInteger(k[1])&&k[1]>=0&&k[1]<10&&
+ Number.isInteger(k[2])&&k[2]>=0&&k[2]<10+sculptedCount;}
+function fromPath(v){
+ const m=typeof v==='string' && /^\/portraits\/v([12])\/([0-9])-([0-9])-([0-9])\.svg$/.exec(v);
+ if(!m)return null;
+ const n=Number(m[4]),k=[Number(m[2]),Number(m[3]),n+(m[1]==='2'?10:0)];
+ return valid(k)&&path(k)===v?k:null;
+}
+function path(k){
+ if(!valid(k))throw new RangeError('Invalid portrait');
+ return k[2]<10?'/portraits/v1/'+k.join('-')+'.svg':'/portraits/v2/'+[k[0],k[1],k[2]-10].join('-')+'.svg';
+}
+function image(k,sculptedArt){
  if(!valid(k))throw new RangeError('Invalid portrait');
  const [animal,bg,frame]=k,[ground,field,accent]=palette[bg];
- return '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120"><defs><clipPath id="disc"><circle cx="60" cy="60" r="60"/></clipPath></defs><g clip-path="url(#disc)"><rect width="120" height="120" fill="'+ground+'"/><g opacity=".7">'+motifs[bg](field)+'</g>'+heads[animal](accent)+frames[frame](accent)+'</g></svg>';
+ const layer=frame<10?frames[frame](accent):sculptedLayer(sculptedArt);
+ return '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120"><defs><clipPath id="disc"><circle cx="60" cy="60" r="60"/></clipPath></defs><g clip-path="url(#disc)"><rect width="120" height="120" fill="'+ground+'"/><g opacity=".7">'+motifs[bg](field)+'</g>'+heads[animal](accent)+layer+'</g></svg>';
 }
-return Object.freeze({names,namesEn,image,path,fromPath,valid});
+function sculptedLayer(art){
+ if(typeof art!=='string'||art.length>60000||!/^UklGR[A-Za-z0-9+/]+={0,2}$/.test(art))throw new RangeError('Invalid sculpted frame art');
+ // A narrow inner cast shadow grounds the rendered object on the flat artwork.
+ return ring(49.8,'#1b140c',2.2).replace('/>',' opacity=".23"/>')+
+   '<image width="120" height="120" href="data:image/webp;base64,'+art+'"/>';
+}
+return Object.freeze({names,namesEn,sculptedNames,sculptedNamesEn,sculptedCount,image,path,fromPath,valid});
 });

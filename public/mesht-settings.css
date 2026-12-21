@@ -1,0 +1,110 @@
+/* Expanded Mesht settings: one scrolling column, with palette inherited from the active edition. */
+#settingsPanel .settings-overlay-inner {
+    width:min(520px,100%);overflow-y:auto;overscroll-behavior:contain;scroll-padding-top:82px;
+}
+#settingsPanel .settings-overlay-header { position:sticky;top:0;z-index:2; background:var(--glass-sidebar); min-height:56px; }
+#settingsPanel :is(.settings-back-btn,.settings-full-btn,#saveProfileBtn){min-height:44px;}
+#settingsPanel .settings-back-btn{min-width:44px;justify-content:center;}
+#settingsPanel .mesht-settings-content { flex:0 0 auto;overflow:visible;padding:0 clamp(12px,4vw,24px) max(22px,env(safe-area-inset-bottom)); }
+#settingsPanel .mesht-settings-nav {
+    display:flex; flex-wrap:wrap; gap:.3rem; padding:.75rem 0 1.15rem; align-items:center;
+}
+#settingsPanel .mesht-settings-nav button {
+    border:1px solid var(--border); background:var(--glass-card); color:var(--text-primary); padding:.25rem .55rem;
+    min-height:44px;font:inherit;font-size:.81rem;cursor:pointer;line-height:1;text-align:center;border-radius:var(--radius,7px);
+}
+#settingsPanel .mesht-settings-nav button:hover { background:var(--glass-hover); }
+#settingsPanel .mesht-settings-sections { display:grid;gap:.85rem; }
+#settingsPanel .mesht-settings-section {
+    min-width:0;background:var(--glass-card);border:1px solid var(--border);border-radius:var(--radius,9px);
+    padding:clamp(.65rem,3vw,1.05rem);scroll-margin-top:12px;
+}
+.mesht-settings-heading { display:grid;grid-template-columns:30px 1fr;align-items:start;gap:.55rem;margin-bottom:.75rem; }
+.mesht-settings-num { letter-spacing:.13em;color:var(--accent);font-size:.77rem;font-weight:700;font-variant-numeric:tabular-nums;padding-top:.27rem; }
+.mesht-settings-heading h2 {
+    margin:0;color:var(--text-primary);font:500 1.35rem/1.05 var(--folio-display,var(--font,system-ui));letter-spacing:-.03em;
+}
+.mesht-settings-heading h2:focus-visible { outline:2px solid var(--accent);outline-offset:3px; }
+.mesht-settings-heading p,.mesht-settings-help,.mesht-settings-account-note,.mesht-settings-danger p{
+    color:var(--text-secondary);font-size:.82rem;line-height:1.42;margin:.3rem 0 0;
+}
+#settingsPanel .mesht-settings-rows{display:grid;min-width:0;}
+.mesht-settings-toggle {
+    display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.65rem;min-height:50px;
+    border-top:1px solid var(--border);padding:.5rem 0;color:var(--text-primary);cursor:pointer;
+}
+.mesht-settings-toggle strong { font-size:.88rem;font-weight:670;line-height:1.22;display:block; }
+.mesht-settings-toggle small { color:var(--text-secondary);font-size:.75rem;line-height:1.33;margin-top:.18rem;display:block; }
+.mesht-settings-toggle .mesht-settings-check {
+    appearance:none;inline-size:42px;block-size:24px;flex-shrink:0;margin-inline:.12rem;
+    border:1px solid var(--border);background:var(--glass-input);border-radius:99px;position:relative;cursor:pointer;
+}
+.mesht-settings-check::before{
+    content:'';position:absolute;inline-size:16px;block-size:16px;inset-block-start:3px;inset-inline-start:3px;
+    border-radius:50%;background:var(--text-secondary);
+}
+.mesht-settings-check:checked { background:var(--accent);border-color:var(--accent); }
+.mesht-settings-check:checked::before { transform:translateX(18px);background:white; }
+.mesht-settings-toggle select {
+    min-height:44px;max-width:min(100%,145px);min-width:0;padding:0 .2rem;
+    color:var(--text-primary);background:var(--glass-sidebar);
+    border:1px solid var(--border);border-radius:var(--radius,6px);font:inherit;font-size:.8rem;
+}
+.mesht-system-notice { margin-top:.4rem;border-top:1px solid var(--border);padding-top:.45rem; }
+.mesht-settings-danger { margin-top:.7rem;border-top:1px solid var(--border);padding-top:.35rem; }
+.mesht-settings-danger summary { min-height:44px;line-height:44px;font-size:.85rem;color:var(--text-primary);cursor:pointer; }
+.mesht-settings-danger p { padding-bottom:.4rem; }
+.mesht-settings-footer { text-align:center; }
+#settingsSavedStatus { font-size:.78rem;color:var(--text-secondary);margin:0 0 .45rem; }
+#settingsPanel #meshtStorage { margin:.25rem 0 0; }
+.mesht-chat-sample { display:flex;flex-direction:column;gap:.35rem;margin-top:.7rem;padding:.65rem;border:1px solid var(--border);background:var(--glass-input); }
+.mesht-chat-sample > small { color:var(--text-secondary);font-size:.65rem;letter-spacing:.13em; }
+.mesht-chat-sample-in,.mesht-chat-sample-out { align-self:flex-start;border-radius:var(--radius,6px);padding:.4rem .55rem;background:var(--glass-card);color:var(--text-primary);border:1px solid var(--border);overflow-wrap:anywhere; }
+.mesht-chat-sample-out { align-self:flex-end;background:var(--accent-dim,var(--glass-hover)); }
+.mesht-photo-button { background:transparent;border:0;padding:0;cursor:zoom-in;text-align:start;max-width:100%;margin:0;display:block; }
+.mesht-photo-button img { max-width:100%;display:block; }
+.mesht-photo-placeholder { min-height:44px;max-width:100%;white-space:normal;text-align:start;margin:.2rem 0; }
+html[data-mesht-size="medium"] :is(#messages .message-text,#channelPostsList .post-bubble-text,#inputArea #messageInput,#postEditor #postTextInput,#settingsChat .mesht-chat-sample-in,#settingsChat .mesht-chat-sample-out){font-size:18px!important;}
+html[data-mesht-size="large"] :is(#messages .message-text,#channelPostsList .post-bubble-text,#inputArea #messageInput,#postEditor #postTextInput,#settingsChat .mesht-chat-sample-in,#settingsChat .mesht-chat-sample-out){font-size:21px!important;}
+html[data-mesht-compact="true"] #messages .message{margin-block:0 .1rem;}
+html[data-mesht-compact="true"] #messages .message-bubble{padding-block:.29rem!important;}
+html[data-mesht-compact="true"] #channelPostsList{gap:5px;}
+html[data-mesht-compact="true"] .mesht-chat-sample{gap:.15rem;}
+html[data-mesht-reduce-motion="true"] :is(*,*::before,*::after){
+    animation-duration:.001ms!important;animation-delay:0ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;
+    transition-delay:0ms!important;scroll-behavior:auto!important;
+}
+
+/* In-site top-layer dialog. It replaces JavaScript blocking alerts, not browser permissions. */
+#meshtDialog{
+    max-inline-size:min(460px,calc(100% - max(24px,env(safe-area-inset-left)) - max(24px,env(safe-area-inset-right))));
+    inline-size:100%;max-block-size:calc(100dvh - max(28px,env(safe-area-inset-top)) - max(28px,env(safe-area-inset-bottom)));
+    padding:0;margin:auto;overflow:auto;overscroll-behavior:contain;box-sizing:border-box;
+    background:var(--glass-sidebar);color:var(--text-primary);border:1px solid var(--border);
+    border-radius:var(--radius,10px);box-shadow:0 24px 80px rgb(0 0 0 / 30%);
+}
+#meshtDialog[open]{animation:mesht-dialog-in .16s ease-out;}
+#meshtDialog::backdrop{background:rgb(8 11 14 / 57%);backdrop-filter:blur(3px);}
+.mesht-dialog-card { padding:clamp(.8rem,5vw,1.45rem);margin:0;min-width:0; }
+.mesht-dialog-header { display:grid;grid-template-columns:28px 1fr;gap:.4rem .55rem;align-items:center; }
+.mesht-dialog-label { color:var(--text-secondary);letter-spacing:.2em;font-size:.69rem;font-weight:700; }
+.mesht-dialog-mark { color:var(--accent);width:28px;height:26px;display:grid;place-items:center; }
+.mesht-dialog-mark .glyph { width:20px;height:20px; }
+#meshtDialogTitle { grid-column:1/-1;margin:0;color:var(--text-primary);font:500 clamp(1.3rem,5.5vw,2rem)/1.07 var(--folio-display,var(--font,system-ui));letter-spacing:-.035em;overflow-wrap:anywhere; }
+#meshtDialogMessage { color:var(--text-secondary);margin:.7rem 0 .9rem;font:inherit;font-size:.94rem;line-height:1.5;overflow-wrap:anywhere;white-space:pre-wrap; }
+.mesht-dialog-body { max-height:43dvh;overflow:auto;overscroll-behavior:contain; }
+.mesht-dialog-actions { display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:.5rem; }
+#meshtDialog :is(button,input){min-height:44px;}
+#meshtDialog :is(button,input):focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
+#meshtDialog [hidden]{display:none!important;}
+#meshtDialog[data-kind="danger"] #meshtDialogAccept { background:#992939;color:#fff;border-color:#992939; }
+.mesht-dialog-input { display:flex;flex-direction:column;gap:.3rem;margin-bottom:1rem;font-size:.8rem; }
+#meshtDialogInput { width:100%;background:var(--glass-input);color:var(--text-primary);border:1px solid var(--border);border-radius:var(--radius,5px);padding:0 .5rem;font:inherit; }
+@keyframes mesht-dialog-in { from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:none;} }
+@media(prefers-reduced-motion:reduce){#meshtDialog[open]{animation:none;}}
+@media(max-width:360px){#settingsPanel .mesht-settings-nav button{padding-inline:.38rem;font-size:.76rem;}.mesht-dialog-actions{grid-template-columns:1fr;}}
+
+#settingsPanel #notifPermBtn[hidden]{display:none!important;}
+
+#inputArea #messageInput,#postEditor #postTextInput{display:block;field-sizing:content;line-height:1.35;min-height:44px;max-height:min(112px,32dvh);resize:none;overflow-y:auto;}
+#messages .message-text,#channelPostsList .post-bubble-text{white-space:pre-wrap;}

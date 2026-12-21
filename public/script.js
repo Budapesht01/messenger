@@ -23,7 +23,6 @@ const sidebar = document.getElementById('sidebar');
 
 // The single SVG symbol is reused on the sign-in screen, in settings and in empty chats.
 // Each curve is a section of the same twisted ribbon. No per-frame work.
-const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const lines = document.getElementById('signalLines');
 for (let i = 0; i <= 56; i++) {
     const t = i / 56;
@@ -753,7 +752,7 @@ function addMessageToChat(msg, { target=null, historical=false }={}) {
             <audio src="${escapeHtml(msg.audioUrl)}" preload="auto" data-duration="${msg.audioDuration || 0}" onloadedmetadata="vpMeta('${aid}',this)" ontimeupdate="vpUpdate('${aid}',this)" onended="vpEnded('${aid}')"></audio>
         </div>`;
     } else if (msg.imageUrl) {
-        imageHtml = `<img src="${escapeHtml(msg.imageUrl)}" class="msg-image" alt="Фото" tabindex="0" role="button" onclick="openImageModal('${escapeHtml(msg.imageUrl)}')" loading="lazy">`;
+        imageHtml=MeshtPreferences.photo(msg.imageUrl,'message');
     }
 
     // Text
@@ -856,8 +855,10 @@ function addMessageToChat(msg, { target=null, historical=false }={}) {
     if(before?.dataset.day!==div.dataset.day)container.append(dateSeparator(when));
     container.appendChild(div);
     if(!historical){
-        requestAnimationFrame(()=>div.classList.add('animate-in'));
-        setTimeout(()=>div.classList.remove('animate-in'),400);
+        if(!MeshtPreferences.chooseMotion()){
+            requestAnimationFrame(()=>div.classList.add('animate-in'));
+            setTimeout(()=>div.classList.remove('animate-in'),400);
+        }
         if(follow)container.scrollTop=container.scrollHeight;
     }
     return div;
@@ -870,7 +871,6 @@ function dateSeparator(time) {
 function resetMessageActions(){
     closeMsgMenu();closeForwardPanel(false);cancelSelect();
     if(editingMsgId)cancelInlineEdit();else clearReply();
-    document.getElementById('deleteMsgModal')?.classList.remove('open');
 }
 let currentTimeline=null;
 const nearTimelineBottom=el=>el.scrollHeight-el.scrollTop-el.clientHeight<80;
@@ -969,7 +969,7 @@ function formatDateLabel(date) {
 
 function scrollToMessage(id) {
     const el = document.querySelector(`.message[data-id="${id}"]`);
-    if (el) { el.scrollIntoView({ behavior: reducedMotion.matches ? 'instant' : 'smooth', block: 'center' }); el.classList.add('highlight'); setTimeout(() => el.classList.remove('highlight'), 1500); }
+    if (el) { el.scrollIntoView({ behavior: MeshtPreferences.chooseMotion() ? 'instant' : 'smooth', block: 'center' }); el.classList.add('highlight'); setTimeout(() => el.classList.remove('highlight'), 1500); }
 }
 
 // ========== Контекстное меню сообщения (TG-стиль) ==========
@@ -990,7 +990,7 @@ function openMsgMenu(msg, msgDiv, isOwn, e) {
     if (msg.text) items.push({ icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><rect x="9" y="2" width="6" height="4" rx="1"/><path d="M16 4h2a2 2 0 012 2v14a2 2 0 01-2 2H6a2 2 0 01-2-2V6a2 2 0 012-2h2"/></svg>`, label: 'Копировать текст', action: () => { closeMsgMenu(); navigator.clipboard.writeText(msg.text); }});
     items.push({ icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><polyline points="20,6 9,17 4,12"/></svg>`, label: 'Выделить', action: () => { closeMsgMenu(); toggleSelectMode(msg._id); }});
     if (isOwn && msg.text) items.push({ icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>`, label: 'Редактировать', action: () => { closeMsgMenu(); startInlineEdit(msg); }});
-    if (isOwn) items.push({ icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><polyline points="3,6 5,6 21,6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 011-1h4a1 1 0 011 1v2"/></svg>`, label: 'Удалить', danger: true, action: () => { closeMsgMenu(); openDeleteModal(msg._id); }});
+    if (isOwn) items.push({ icon: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><polyline points="3,6 5,6 21,6"/><path d="M19 6l-1 14a2 2 0 01-2 2H8a2 2 0 01-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 011-1h4a1 1 0 011 1v2"/></svg>`, label: 'Удалить', danger: true, action: () => { closeMsgMenu(); openDeleteModal(msg._id,msgDiv.querySelector('.message-bubble')); }});
 }
 
     items.forEach(item => {
@@ -1297,7 +1297,7 @@ function startInlineEdit(msg) {
 
     // Подменяем sendMessage на сохранение правки
     document.getElementById('sendBtn').onclick = saveInlineEdit;
-    input._editHandler = (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); saveInlineEdit(); } };
+    input._editHandler = (e) => { if (MeshtPreferences.sendWithEnter(e)) { e.preventDefault(); saveInlineEdit(); } };
     input.addEventListener('keydown', input._editHandler);
 }
 
@@ -1323,34 +1323,37 @@ function cancelInlineEdit() {
     if(input._editHandler){input.removeEventListener('keydown',input._editHandler);input._editHandler=null;}
     clearReply();document.getElementById('sendBtn').onclick=sendMessage;
 }
-function openDeleteModal(idOrIds) {
-    const ids=Array.isArray(idOrIds)?idOrIds:[idOrIds], modal=document.getElementById('deleteMsgModal');
-    const yes=document.getElementById('deleteMsgConfirmBtn'), no=document.getElementById('deleteMsgCancelBtn');
-    const desc=modal.querySelector('p'); if(desc)desc.textContent='Удалить у всех участников? Выбрано: '+ids.length+'.';
-    const close=()=>{modal.classList.remove('open');modal.onkeydown=null;};
-    modal.classList.add('open');no.focus();
-    modal.onkeydown=e=>{if(e.key==='Escape'&&!deletingSelection){e.stopPropagation();close();}};
-    no.onclick=close;
-    yes.onclick=async()=>{
-        if(deletingSelection)return;
-        deletingSelection=true;yes.disabled=no.disabled=true;
-        try {
-            const res=await apiFetch('/api/messages/delete',{method:'POST',signal:AbortSignal.timeout(15000),body:JSON.stringify({messageIds:ids})});
-            if(!res?.ok)throw Error();
-            const result=await res.json();
-            for(const id of result.deletedIds){
-                document.querySelector(`.message[data-id="${id}"]`)?.remove();
-                selectedMessages.delete(id);
-            }
-            if(!selectedMessages.size)cancelSelect();
-            showToast(result.deletedIds.length===ids.length?'Удалено: '+ids.length:'Удалено: '+result.deletedIds.length+'. Остальные уже удалены или недоступны.',result.deletedIds.length!==ids.length);
-            close();
-        } catch {showToast('Удаление не подтверждено. Проверьте чат и повторите.',true);}
-        finally {
-            deletingSelection=false;yes.disabled=no.disabled=false;
-            if(selectedMessages.size)showSelectBar();
+async function openDeleteModal(idOrIds, opener) {
+    const ids=Array.isArray(idOrIds)?idOrIds:[idOrIds];
+    const user=localStorage.getItem('token');
+    if(deletingSelection || !ids.length || !user)return;
+    const key='messages-delete:'+ids.join(',');
+    const ok=await MeshtDialog.confirm({
+        key, opener, danger:true,
+        title:meshtUi('Удалить сообщения?','Delete messages?'),
+        message:meshtUi('Выбрано: '+ids.length+'. Ваши сообщения будут удалены у всех участников чата. Отменить удаление нельзя.','Selected: '+ids.length+'. Your messages will be removed for everyone in the conversation. This cannot be undone.'),
+        accept:meshtUi('Удалить','Delete')
+    });
+    if(!ok||deletingSelection||user!==localStorage.getItem('token'))return;
+    deletingSelection=true;
+    if(selectedMessages.size)showSelectBar();
+    try {
+        const res=await apiFetch('/api/messages/delete',{method:'POST',signal:AbortSignal.timeout(15000),body:JSON.stringify({messageIds:ids})});
+        if(!res?.ok)throw Error();
+        const result=await res.json();
+        if(user!==localStorage.getItem('token'))return;
+        for(const id of result.deletedIds){
+            document.querySelector(`.message[data-id="${id}"]`)?.remove();
+            selectedMessages.delete(id);
         }
-    };
+        if(!selectedMessages.size)cancelSelect();
+        showToast(meshtUi('Удалено: '+result.deletedIds.length,'Deleted: '+result.deletedIds.length),result.deletedIds.length!==ids.length);
+    } catch {
+        if(user===localStorage.getItem('token'))showMeshtProblem('Удаление не подтверждено. Проверьте чат и повторите.','Deletion was not confirmed. Check the conversation and try again.');
+    } finally {
+        deletingSelection=false;
+        if(selectedMessages.size)showSelectBar();
+    }
 }
 
 // ========== Реакции ==========
@@ -1413,7 +1416,7 @@ function restoreDraft(key) {
 
 function triggerChatOpenAnim() {
     const main = document.querySelector('.main');
-    if (!main) return;
+    if (!main || MeshtPreferences.chooseMotion()) return;
     main.classList.remove('chat-opening');
     void main.offsetWidth; // reflow
     main.classList.add('chat-opening');
@@ -1812,7 +1815,7 @@ function closeCreateGroupModal() {
 
 function getGroupInviteLink() {
     const code = document.getElementById('groupInfoCode')?.innerText?.trim();
-    if (!code) { alert('Код приглашения не найден'); return; }
+    if (!code) { showMeshtProblem('Код приглашения не найден.','Could not find the invitation code.'); return; }
     closeGroupInfoModal();
     showInviteCode(code, document.getElementById('groupInfoName')?.innerText || '', 'private');
 }
@@ -1843,7 +1846,7 @@ async function loadFriendsForGroupModal() {
 
 async function createGroup() {
     const name = document.getElementById('newGroupName').value.trim();
-    if (!name) return alert('Введите название');
+    if (!name) return showMeshtProblem('Введите название и повторите.','Enter a name and try again.','Нужно название','Name required');
     const description = document.getElementById('newGroupDesc').value.trim();
     const type = document.querySelector('input[name="groupType"]:checked').value;
     const avatar = document.getElementById('groupAvatarPreview').innerText;
@@ -1857,7 +1860,7 @@ async function createGroup() {
         loadGroups();
         switchGroupChat(data.group._id, data.group.name);
         setTimeout(() => showInviteCode(data.group.inviteCode, data.group.name, data.group.type), 300);
-    } else alert(data.error);
+    } else meshtActionError(data?.error);
 }
 
 function showInviteCode(code, name, type) {
@@ -1916,7 +1919,7 @@ async function joinByCode() {
         socket.emit('join_group_room', data.group._id);
         loadGroups();
         switchGroupChat(data.group._id, data.group.name);
-    } else alert(data.error);
+    } else meshtActionError(data?.error);
 }
 
 document.getElementById('searchGroupInput')?.addEventListener('input', async (e) => {
@@ -1941,7 +1944,7 @@ document.getElementById('searchGroupInput')?.addEventListener('input', async (e)
             const res = await fetch(`/api/groups/${btn.dataset.id}/join`, { method: 'POST', headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` } });
             const data = await res.json();
             if (res.ok) { btn.innerText = '✓'; btn.disabled = true; socket.emit('join_group_room', btn.dataset.id); loadGroups(); switchGroupChat(btn.dataset.id, btn.dataset.name); }
-            else alert(data.error);
+            else meshtActionError(data?.error);
         });
     });
 });
@@ -2003,29 +2006,27 @@ async function showGroupInfo() {
 }
 function closeGroupInfoModal() { document.getElementById('groupInfoModal').classList.remove('open'); }
 async function deleteGroup() {
-    if (!confirm('Удалить группу для всех?')) return;
-    await fetch(`/api/groups/${currentGroupId}`, { method: 'DELETE', headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` } });
-    closeGroupInfoModal();
-    currentGroupId = null;
-    document.querySelector('.chat-title').innerText = 'Выберите чат';
-    document.getElementById('messages').innerHTML = '';
+    const id=currentGroupId;if(!id)return;
+    const name=document.getElementById('groupInfoName')?.textContent?.trim()||'';
+    const ok=await protectedMeshtAction('group-delete:'+id, {
+        title:meshtUi('Удалить группу?','Delete group?'),
+        message:meshtUi(`Группа «${name}» и её история будут удалены для всех участников навсегда.`,`The group “${name}” and its history will be permanently deleted for all members.`)
+    },'/api/groups/'+encodeURIComponent(id));
+    if(!ok)return;
+    if(String(currentGroupId)===String(id)){closeGroupSettings();closeGroupInfoModal();closeChat();}
     loadGroups();
-    if (window.innerWidth <= 768) { sidebar.classList.add('open'); document.getElementById('noChatSelected').style.display = 'none'; }
-    else document.getElementById('noChatSelected').style.display = 'flex';
 }
 async function leaveGroup() {
-    if (!confirm('Выйти из группы?')) return;
-    const res = await fetch(`/api/groups/${currentGroupId}/leave`, { method: 'POST', headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` } });
-    const data = await res.json();
-    if (res.ok) {
-        closeGroupInfoModal();
-        currentGroupId = null;
-        document.querySelector('.chat-title').innerText = 'Выберите чат';
-        document.getElementById('messages').innerHTML = '';
-        loadGroups();
-        if (window.innerWidth <= 768) { sidebar.classList.add('open'); document.getElementById('noChatSelected').style.display = 'none'; }
-        else document.getElementById('noChatSelected').style.display = 'flex';
-    } else alert(data.error);
+    const id=currentGroupId;if(!id)return;
+    const name=document.getElementById('groupInfoName')?.textContent?.trim()||'';
+    const ok=await protectedMeshtAction('group-leave:'+id,{
+        title:meshtUi('Выйти из группы?','Leave group?'),danger:false,
+        message:meshtUi(`Вы перестанете получать сообщения из группы «${name}». Для возврата в закрытую группу понадобится приглашение.`,`You will stop receiving messages from “${name}”. A private group requires an invitation to rejoin.`),
+        accept:meshtUi('Выйти','Leave')
+    },'/api/groups/'+encodeURIComponent(id)+'/leave',{method:'POST'});
+    if(!ok)return;
+    if(String(currentGroupId)===String(id)){closeGroupInfoModal();closeChat();}
+    loadGroups();
 }
 
 // ========== Профиль ==========
@@ -2135,7 +2136,7 @@ function initEmojiPicker() {
         btn.innerText = cat.icon;
         btn.onclick = () => {
             const section = bodyEl.querySelector(`[data-cat="${i}"]`);
-            if (section) section.scrollIntoView({ behavior: reducedMotion.matches ? 'instant' : 'smooth', block: 'start' });
+            if (section) section.scrollIntoView({ behavior: MeshtPreferences.chooseMotion() ? 'instant' : 'smooth', block: 'start' });
             document.querySelectorAll('.ep-cat-btn').forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
         };
@@ -2239,7 +2240,7 @@ function initAvatarPicker() {
         btn.onclick = () => {
             document.querySelectorAll('#avEpCats .ep-cat-btn').forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
-            avBody.querySelector(`[data-acat="${i}"]`)?.scrollIntoView({ behavior: reducedMotion.matches ? 'instant' : 'smooth', block: 'start' });
+            avBody.querySelector(`[data-acat="${i}"]`)?.scrollIntoView({ behavior: MeshtPreferences.chooseMotion() ? 'instant' : 'smooth', block: 'start' });
         };
         avCats.appendChild(btn);
     });
@@ -2588,7 +2589,7 @@ if (isAdmin) {
 
 document.getElementById('sendBtn').onclick = sendMessage;
 document.getElementById('messageInput').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey && !editingMsgId) { e.preventDefault(); sendMessage(); }
+    if (MeshtPreferences.sendWithEnter(e) && !editingMsgId) { e.preventDefault(); sendMessage(); }
 });
 document.getElementById('logoutBtn').onclick = logout;
 
@@ -2794,17 +2795,16 @@ async function openAdminPanel() {
 }
 
 async function adminDeleteUser(username) {
-    if (!confirm(`Удалить пользователя ${username}? Это действие необратимо.`)) return;
-    const res = await fetch(`/api/admin/users/${username}`, { method: 'DELETE', headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` } });
-    if (res.ok) openAdminPanel();
-    else alert('Ошибка удаления');
+    if(await protectedMeshtAction('admin-user:'+username,{
+        title:meshtUi('Удалить пользователя?','Delete user?'),
+        message:meshtUi(`Аккаунт «${username}» будет удалён. Это действие нельзя отменить.`,`The account “${username}” will be deleted. This cannot be undone.`)
+    },'/api/admin/users/'+encodeURIComponent(username)))openAdminPanel();
 }
-
 async function adminDeleteGroup(id) {
-    if (!confirm('Удалить группу?')) return;
-    const res = await fetch(`/api/admin/groups/${id}`, { method: 'DELETE', headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` } });
-    if (res.ok) { openAdminPanel(); loadGroups(); }
-    else alert('Ошибка удаления');
+    if(await protectedMeshtAction('admin-group:'+id,{
+        title:meshtUi('Удалить группу?','Delete group?'),
+        message:meshtUi('Группа и её история будут удалены для всех участников.','The group and its history will be deleted for all members.')
+    },'/api/admin/groups/'+encodeURIComponent(id))){openAdminPanel();loadGroups();}
 }
 
 // ===== CHAT DROPDOWN MENU =====
@@ -2831,60 +2831,56 @@ document.addEventListener('click', (e) => {
     if (!e.target.closest('#chatMenuWrap')) closeChatMenu();
 });
 
-// ===== CONFIRM MODAL =====
-let confirmCallback = null;
-function showConfirm(title, text, onOk, danger = true) {
-    document.getElementById('confirmTitle').innerText = title;
-    document.getElementById('confirmText').innerText = text;
-    const btn = document.getElementById('confirmOkBtn');
-    btn.style.background = danger ? '#ef4444' : 'var(--accent)';
-    btn.style.boxShadow = danger ? 'none' : '';
-    confirmCallback = onOk;
-    document.getElementById('confirmModal').classList.add('open');
+// All application confirmations use the same accessible, themed window.
+const meshtUi=(ru,en)=>currentLang==='en'?en:ru;
+const protectedMeshtActions=new Set();
+function showMeshtProblem(ru,en,title,otherTitle) {
+    const message=en?meshtUi(ru,en):ru;
+    return MeshtDialog.notice({key:'notice:'+message,title:title?meshtUi(title,otherTitle):meshtUi('Не удалось выполнить действие','Action not completed'),message});
 }
-function closeConfirm() {
-    document.getElementById('confirmModal').classList.remove('open');
-    confirmCallback = null;
+async function protectedMeshtAction(key, options, path, init={method:'DELETE'}) {
+    const user=localStorage.getItem('token');
+    if(!user || protectedMeshtActions.has(key))return false;
+    protectedMeshtActions.add(key);
+    try{
+        const ok=await MeshtDialog.confirm({key,danger:true,accept:meshtUi('Удалить','Delete'),...options});
+        if(!ok || user!==localStorage.getItem('token'))return false;
+        const res=await apiFetch(path,{...init,signal:AbortSignal.timeout(15000)});
+        if(!res?.ok)throw Error();
+        return user===localStorage.getItem('token');
+    }catch{
+        if(user===localStorage.getItem('token'))showMeshtProblem('Сервер не подтвердил действие. Проверьте соединение и текущее состояние, прежде чем повторять.','The server did not confirm the action. Check the connection and the current state before retrying.');
+        return false;
+    }finally{protectedMeshtActions.delete(key);}
 }
-document.getElementById('confirmOkBtn').onclick = () => {
-    if (confirmCallback) confirmCallback();
-    closeConfirm();
-};
-
-// ===== ДЕЙСТВИЯ В ЧАТЕ =====
+function meshtActionError(error) {
+    const reason={
+        'Group not found':['Группа не найдена. Проверьте код приглашения.','Group not found. Check the invitation code.'],
+        'Already a member':['Вы уже состоите в этой группе.','You are already in this group.'],
+        'Private group':['Для закрытой группы нужен код приглашения.','A private group requires an invitation code.'],
+        'Name required':['Укажите название.','Enter a name.'],
+        'Forbidden':['У вашего аккаунта нет доступа к этому действию.','Your account does not have permission for this action.'],
+        'Not found':['Запись больше недоступна.','This item is no longer available.']
+    }[error];
+    return reason?showMeshtProblem(...reason):showMeshtProblem('Действие не выполнено. Обновите страницу или попробуйте ещё раз.','The action was not completed. Refresh the page or try again.');
+}
 async function clearChatHistory() {
-    if (!currentChat) return;
-    showConfirm(
-        'Очистить чат',
-        `Все сообщения с ${currentChat} будут удалены без возможности восстановления.`,
-        async () => {
-            await fetch(`/api/messages/clear?with=${encodeURIComponent(currentChat)}`, {
-                method: 'DELETE',
-                headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
-            });
-            document.getElementById('messages').innerHTML = '';
-        }
-    );
+    const partner=currentChat;if(!partner)return;
+    const ok=await protectedMeshtAction('chat-clear:'+partner,{
+        title:meshtUi('Очистить чат?','Clear chat?'),
+        message:meshtUi(`Переписка с «${partner}» будет удалена для обеих сторон. Восстановить её нельзя.`,`Your conversation with “${partner}” will be deleted for both sides. It cannot be restored.`),
+        accept:meshtUi('Очистить чат','Clear chat')
+    },'/api/messages/clear?with='+encodeURIComponent(partner));
+    if(ok && currentChat===partner)fetchHistoryForUser(partner);
 }
-
-function removeFriendCurrent() {
-    if (!currentChat) return;
-    showConfirm(
-        'Удалить из друзей',
-        `Удалить ${currentChat} из списка друзей?`,
-        async () => {
-            await fetch('/api/friend/remove', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${localStorage.getItem('token')}` },
-                body: JSON.stringify({ username: currentChat })
-            });
-            currentChat = null;
-            document.querySelector('.chat-title').innerText = 'Выберите чат';
-            document.getElementById('messages').innerHTML = '';
-            document.getElementById('chatMenuWrap').style.display = 'none';
-            loadFriends();
-        }
-    );
+async function removeFriendCurrent() {
+    const partner=currentChat;if(!partner)return;
+    const ok=await protectedMeshtAction('friend-remove:'+partner,{
+        title:meshtUi('Удалить из друзей?','Remove friend?'),danger:false,
+        message:meshtUi(`«${partner}» больше не будет в списке друзей. Чтобы снова добавить пользователя, отправьте запрос.`,`“${partner}” will be removed from your friends. To add them again, send a friend request.`),
+        accept:meshtUi('Удалить из друзей','Remove friend')
+    },'/api/friend/remove',{method:'POST',body:JSON.stringify({username:partner})});
+    if(ok){if(currentChat===partner)closeChat();loadFriends();}
 }
 
 // ===== GROUP MENU =====
@@ -2942,13 +2938,15 @@ const translations = {
     }
 };
 
-let currentLang = localStorage.getItem('lang') || 'ru';
+let currentLang = localStorage.getItem('lang')==='en'?'en':'ru';
 
 function t(key) {
     return translations[currentLang][key] || key;
 }
 
 function applyLang() {
+    document.documentElement.lang=currentLang==='en'?'en':'ru';
+    document.querySelectorAll('[data-mesht-ru]').forEach(el=>{el.textContent=currentLang==='en'?el.dataset.meshtEn:el.dataset.meshtRu;});
     // Все элементы с data-i18n атрибутом
     document.querySelectorAll('[data-i18n]').forEach(el => {
         const key = el.getAttribute('data-i18n');
@@ -3045,7 +3043,7 @@ async function startVoiceRecord() {
             });
             requestAnimationFrame(animateWaves);
         }
-        if (!reducedMotion.matches) animateWaves();
+        if (!MeshtPreferences.chooseMotion()) animateWaves();
 
         voiceRecorder = new MediaRecorder(stream);
         voiceRecorder.ondataavailable = e => voiceChunks.push(e.data);
@@ -3074,7 +3072,7 @@ async function startVoiceRecord() {
         };
         voiceRecorder.start(100);
     } catch (e) {
-        alert('Нет доступа к микрофону');
+        showMeshtProblem('Разрешите Mesht доступ к микрофону в браузере или настройках устройства.','Allow Mesht to use the microphone in the browser or device settings.','Нет доступа к микрофону','Microphone unavailable');
         resetVoiceUI();
     }
 }
@@ -3323,6 +3321,8 @@ function openSettingsPanel() {
     }
     initThemePanel();
     ensureStorageControls();
+    MeshtPreferences.sync();
+    updateNotificationControls();
 }
 function formatMeshtBytes(bytes) {
     if(!bytes)return '0 Б';
@@ -3330,7 +3330,7 @@ function formatMeshtBytes(bytes) {
     return new Intl.NumberFormat('ru',{maximumFractionDigits:1}).format(bytes/1024**e)+' '+units[e];
 }
 function ensureStorageControls() {
-    const parent=document.querySelector('#settingsPanel .settings-overlay-content');
+    const parent=document.getElementById('settingsStorage');
     if(!parent || parent.querySelector('#meshtStorage'))return;
     const block=document.createElement('details');block.id='meshtStorage';
     block.innerHTML=`<summary>Данные и память</summary>
@@ -3563,7 +3563,7 @@ function initPostEmojiPicker() {
     if (!input._keyHandlerSet) {
         input._keyHandlerSet = true;
         input.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submitPost(); }
+            if (MeshtPreferences.sendWithEnter(e)) { e.preventDefault(); submitPost(); }
         });
     }
     if (!toggleBtn || panel._postPickerInit) return;
@@ -3664,7 +3664,7 @@ function renderPost(post, container, {historical=false}={}) {
     const div = document.createElement('div');
     div.className = 'channel-post';
     div.dataset.id = post._id;
-    if(!historical && !reducedMotion.matches)div.style.cssText='opacity:0;transform:translateY(8px);transition:opacity .22s ease,transform .22s ease;';
+    if(!historical && !MeshtPreferences.chooseMotion())div.style.cssText='opacity:0;transform:translateY(8px);transition:opacity .22s ease,transform .22s ease;';
     const chanName = document.getElementById('channelViewName')?.textContent || '';
     const chanAvatar = document.getElementById('channelViewAvatar')?.textContent || '📢';
     div.innerHTML = `
@@ -3673,7 +3673,7 @@ function renderPost(post, container, {historical=false}={}) {
             <div class="post-right">
                 <div class="post-bubble">
                     <div class="post-channel-name">${escapeHtml(chanName)}</div>
-                    ${post.imageUrl ? `<img src="${post.imageUrl}" class="post-bubble-image" alt="Фото" tabindex="0" role="button" onclick="openImageModal('${post.imageUrl}')">` : ''}
+                    ${post.imageUrl ? MeshtPreferences.photo(post.imageUrl,'post') : ''}
                     ${post.text ? `<div class="post-bubble-text">${escapeHtml(post.text)}</div>` : ''}
                     <div class="post-bubble-footer">
                         ${reactionsHtml ? `<div class="post-reactions">${reactionsHtml}</div>` : ''}
@@ -3698,7 +3698,7 @@ function renderPost(post, container, {historical=false}={}) {
     });
 
     container.appendChild(div);
-    if(!historical && !reducedMotion.matches)requestAnimationFrame(()=>{ div.style.opacity='1';div.style.transform='translateY(0)'; });
+    if(!historical && !MeshtPreferences.chooseMotion())requestAnimationFrame(()=>{ div.style.opacity='1';div.style.transform='translateY(0)'; });
     observeChannelImpression(div);
 }
 
@@ -3735,28 +3735,23 @@ async function toggleReaction(postId, emoji, refEl) {
     }).join('');
 }
 
-async function deletePost(postId, btn) {
-    if (!confirm('Удалить этот пост?')) return;
-    const token = localStorage.getItem('token');
-    const res = await fetch(`/api/posts/${postId}`, { method: 'DELETE', headers: { Authorization: 'Bearer ' + token } });
-    if (res.ok) {
-        btn.closest('.channel-post')?.remove();
-    }
+async function deletePost(postId, row) {
+    const ok=await protectedMeshtAction('channel-post-delete:'+postId,{
+        title:meshtUi('Удалить публикацию?','Delete post?'),
+        message:meshtUi('Публикация и её комментарии будут удалены из канала навсегда.','The post and its comments will permanently be removed from the channel.')
+    },'/api/posts/'+encodeURIComponent(postId));
+    if(ok)(row?.closest('.channel-post')||document.querySelector(`.channel-post[data-id="${postId}"]`))?.remove();
 }
-
 async function deleteChannel() {
-    if (!confirm('Удалить канал? Это действие нельзя отменить.')) return;
-    const token = localStorage.getItem('token');
-    const res = await fetch(`/api/channels/${currentChannelId}`, { method: 'DELETE', headers: { Authorization: 'Bearer ' + token } });
-    if (res.ok) {
-        document.getElementById('channelViewPanel').style.display = 'none';
-        currentChannelId = null;
-        currentChannelOwner = null;
-        loadChannels();
-        closeChannelManage();
-        if (window.innerWidth <= 768) { sidebar.classList.add('open'); document.getElementById('noChatSelected').style.display = 'none'; }
-        else document.getElementById('noChatSelected').style.display = 'flex';
-    }
+    const id=currentChannelId;if(!id)return;
+    const name=document.getElementById('channelViewName')?.textContent?.trim()||'';
+    const ok=await protectedMeshtAction('channel-delete:'+id,{
+        title:meshtUi('Удалить канал?','Delete channel?'),
+        message:meshtUi(`Канал «${name}» и его публикации будут удалены для всех подписчиков. Это нельзя отменить.`,`The channel “${name}” and its posts will be deleted for all subscribers. This cannot be undone.`)
+    },'/api/channels/'+encodeURIComponent(id));
+    if(!ok)return;
+    if(String(currentChannelId)===String(id)){closeChannelManage();closeChat();}
+    loadChannels();
 }
 
 function toggleChannelMenu() {
@@ -3782,22 +3777,13 @@ function closeChannelMenu() {
 }
 
 async function clearChannelHistory() {
-    if (!currentChannelId) return;
-    showConfirm(
-        'Очистить историю',
-        'Все посты в канале будут удалены без возможности восстановления.',
-        async () => {
-            const token = localStorage.getItem('token');
-            const res = await fetch(`/api/channels/${currentChannelId}/posts/clear`, {
-                method: 'DELETE',
-                headers: { Authorization: 'Bearer ' + token }
-            });
-            if (res.ok) {
-                document.getElementById('channelPostsList').innerHTML =
-                    '<div style="padding:30px; text-align:center; color:var(--text-secondary); font-size:13px;">Постов пока нет</div>';
-            }
-        }
-    );
+    const id=currentChannelId;if(!id)return;
+    const ok=await protectedMeshtAction('channel-clear:'+id,{
+        title:meshtUi('Очистить историю канала?','Clear channel history?'),
+        message:meshtUi('Все публикации и их комментарии будут удалены. Канал и подписчики останутся.','All posts and their comments will be deleted. The channel and its subscribers will remain.'),
+        accept:meshtUi('Очистить историю','Clear history')
+    },'/api/channels/'+encodeURIComponent(id)+'/posts/clear');
+    if(ok&&String(currentChannelId)===String(id))loadChannelPosts();
 }
 
 async function openChannelStats() {
@@ -4322,7 +4308,7 @@ async function saveChannelManage() {
     const avatar = document.getElementById('cmAvatarPreview').innerText;
     const name = document.getElementById('cmNameInput').value.trim();
     const description = document.getElementById('cmDescInput').value.trim();
-    if (!name) { alert('Введите название'); return; }
+    if (!name) { showMeshtProblem('Введите название и повторите.','Enter a name and try again.','Нужно название','Name required'); return; }
     const bannerColor = _selectedChannelBanner ?? undefined;
     const res = await fetch(`/api/channels/${currentChannelId}`, {
         method: 'PATCH',
@@ -4343,7 +4329,7 @@ async function saveChannelManage() {
         }
         _selectedChannelBanner = null;
         closeChannelManage();
-    } else { alert('Ошибка сохранения'); }
+    } else { showMeshtProblem('Не удалось сохранить. Проверьте соединение и повторите.','Could not save your changes. Check the connection and try again.'); }
 }
 
 // Mute toggles
@@ -4454,7 +4440,7 @@ async function saveGroupSettings() {
     const description = document.getElementById('gsDescInput').value.trim();
     const avatar = document.getElementById('gsAvatarPreview').innerText;
 
-    if (!name) { alert('Введите название группы'); return; }
+    if (!name) { showMeshtProblem('Введите название группы.','Enter a group name.','Нужно название','Name required'); return; }
 
     const bannerColor = _selectedGroupBanner ?? undefined;
     const res = await fetch(`/api/groups/${currentGroupId}`, {
@@ -4479,7 +4465,7 @@ async function saveGroupSettings() {
         _selectedGroupBanner = null;
         closeGroupSettings();
     } else {
-        alert('Ошибка сохранения');
+        showMeshtProblem('Не удалось сохранить. Проверьте соединение и повторите.','Could not save your changes. Check the connection and try again.');
     }
 }
 
@@ -4504,13 +4490,34 @@ function registerGroupUpdatedHandler() {
 // ═══════════════════════════════════════════════
 // NOTIFICATIONS
 // ═══════════════════════════════════════════════
-function requestNotifPermission() {
-    if (!('Notification' in window)) return;
-    Notification.requestPermission().then(p => {
-        const btn = document.getElementById('notifPermBtn');
-        if (btn) btn.textContent = p === 'granted' ? '✅ Уведомления включены' : '🔕 Доступ запрещён';
-    });
+function updateNotificationControls() {
+    const button=document.getElementById('notifPermBtn'), status=document.getElementById('meshtNoticeStatus');
+    if(!button||!status)return;
+    const permission='Notification' in window?Notification.permission:'unsupported';
+    const enabled=MeshtPreferences.get('os');
+    const texts={
+        granted:enabled?meshtUi('Разрешено браузером. Mesht показывает системные уведомления только в фоне.','Allowed. Mesht only shows system notifications in the background.'):
+            meshtUi('Разрешение браузера есть, но уведомления отключены в Mesht.','Browser permission is granted, but Mesht notifications are paused.'),
+        denied:meshtUi('Браузер заблокировал уведомления. Измените разрешение сайта в настройках браузера.','The browser blocked notifications. Change the site permission in browser settings.'),
+        unsupported:meshtUi('В этом браузере нет поддержки системных уведомлений.','This browser does not support system notifications.'),
+        default:meshtUi('Разрешение ещё не запрошено.','Permission has not been requested.')
+    };
+    status.textContent=texts[permission]||texts.default;button.hidden=permission!=='default';
 }
+async function requestNotifPermission() {
+    // This explicit action still opens the browser's real permission UI.
+    if(!('Notification' in window))return updateNotificationControls();
+    try{if(Notification.permission==='default')await Notification.requestPermission();}
+    catch{showMeshtProblem('Браузер не смог открыть запрос разрешения.','The browser could not show the permission request.');}
+    updateNotificationControls();
+}
+document.addEventListener('mesht-preference',event=>{
+    if(event.detail?.name==='os')updateNotificationControls();
+    if(event.detail?.name==='banners'){
+        if(!MeshtPreferences.get('banners'))dmQueue.clear();
+        renderDmNotice();
+    }
+});
 
 // Sound notification
 const _notifAudioCtx = { ctx: null };
@@ -4545,7 +4552,7 @@ function restoreSoundPref() {
 }
 
 function showSystemNoticeIfEnabled(text) {
-    if (!document.hidden || !('Notification' in window) || Notification.permission !== 'granted') return;
+    if (!MeshtPreferences.get('os') || !document.hidden || !('Notification' in window) || Notification.permission !== 'granted') return;
     try {
         const n = new Notification('Mesht', {body: text, icon: '/logo.png'});
         setTimeout(() => n.close(), 5000);
@@ -4574,7 +4581,7 @@ const dmPreview = (text, fallback) => {
 
 function renderDmNotice() {
     const next = dmQueue.entries().next().value;
-    if (!next || !currentUser || document.hidden) {
+    if (!MeshtPreferences.get('banners') || !next || !currentUser || document.hidden) {
         dmCard.hidden = true;
         dmLive.textContent = '';
         delete dmCard.dataset.sender;
@@ -4597,7 +4604,7 @@ function renderDmNotice() {
 }
 
 function offerDmNotice(msg) {
-    if (msg.deleted || !msg.from || msg.readBy?.includes(currentUser.username)) return;
+    if (!MeshtPreferences.get('banners') || msg.deleted || !msg.from || msg.readBy?.includes(currentUser?.username)) return;
     const fallback = msg.audioUrl ? 'Голосовое сообщение' : msg.imageUrl ? 'Фотография' : 'Вложение';
     // Cap queue memory; never change the first (actionable) target under the user's pointer.
     if (!dmQueue.has(msg.from) && dmQueue.size >= 12) dmQueue.delete([...dmQueue.keys()][1]);
@@ -4681,23 +4688,14 @@ function showToast(text) {
 // ═══════════════════════════════════════════════
 // DELETE ACCOUNT
 // ═══════════════════════════════════════════════
-function confirmDeleteAccount() {
-    showConfirm(
-        'Удалить аккаунт',
-        'Все ваши сообщения, группы и каналы будут удалены безвозвратно. Это действие нельзя отменить.',
-        async () => {
-            const token = localStorage.getItem('token');
-            const res = await fetch('/api/me', {
-                method: 'DELETE',
-                headers: { Authorization: 'Bearer ' + token }
-            });
-            if (res.ok) {
-                localStorage.clear();
-                location.reload();
-            }
-        },
-        true
-    );
+async function confirmDeleteAccount() {
+    const account=currentUser?.username;if(!account)return;
+    const ok=await protectedMeshtAction('account-delete:'+account,{
+        title:meshtUi('Удалить аккаунт?','Delete account?'),
+        message:meshtUi(`Аккаунт «${account}», связанная переписка, созданные вами группы и каналы будут удалены. Это необратимо.`,`The account “${account}”, its conversations, and groups and channels you created will be removed. This cannot be undone.`),
+        accept:meshtUi('Удалить аккаунт','Delete account')
+    },'/api/me');
+    if(ok){localStorage.clear();location.reload();}
 }
 
 // ═══════════════════════════════════════════════
@@ -4779,11 +4777,7 @@ window.loginSuccess = function(token, user) {
     restoreSoundPref();
     // Show onboarding for new users
     setTimeout(showOnboarding, 1200);
-    // Update notif button
-    setTimeout(() => {
-        const btn = document.getElementById('notifPermBtn');
-        if (btn && typeof Notification !== 'undefined' && Notification.permission === 'granted') btn.textContent = '✅ Уведомления включены';
-    }, 500);
+    updateNotificationControls();
 };
 
 // Keep the list and the active conversation reachable across orientation changes.
@@ -5406,6 +5400,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const status = document.getElementById('bpStatus');
         const save = document.getElementById('bpSaveBtn');
         const generation = ++_generation;
+        window.MeshtBannerGallery?.reset();
         modal.style.display = 'flex';
         modal.querySelector('.bp-body').scrollTop = 0;
         window.MeshtMobile?.open(modal, closeBannerPaint, '.bp-close');
@@ -5451,6 +5446,15 @@ document.addEventListener('DOMContentLoaded', () => {
         window.MeshtMobile?.closed(modal);
     };
 
+    window.applyBpBannerPlate = function(id) {
+        const gallery = window.MeshtBannerGallery;
+        if (!_ready || _painting || !gallery?.available(id)) return false;
+        _saveHistory();
+        _ctx.globalCompositeOperation = 'source-over';
+        gallery.draw(_canvas);
+        return true;
+    };
+
     window.clearBpCanvas = function() {
         if (!_ready) return;
         _saveHistory();
@@ -5474,7 +5478,16 @@ document.addEventListener('DOMContentLoaded', () => {
         status.textContent = 'Сохраняем…';
         const pixels = _ctx.getImageData(0, 0, _canvas.width, _canvas.height).data;
         const hasDrawing = pixels.some((channel, index) => index % 4 === 3 && channel !== 0);
-        const dataUrl = hasDrawing ? _canvas.toDataURL('image/png') : '';
+        // A detailed opaque plate can exceed the server's 100 KiB JSON budget.
+        // Keep simple and transparent drawings lossless; compress only if needed.
+        let dataUrl = hasDrawing ? _canvas.toDataURL('image/png') : '';
+        if (dataUrl.length > 96000) {
+            for (const q of [.90, .76, .60, .46]) {
+                const smaller = _canvas.toDataURL('image/webp', q);
+                if (smaller.startsWith('data:image/webp;') && smaller.length < dataUrl.length) dataUrl = smaller;
+                if (dataUrl.length <= 96000) break;
+            }
+        }
         try {
             await changeOwnProfile({bannerImage: dataUrl, bannerColor: ''});
             applyProfileBanner(document.getElementById('opBanner'), dataUrl);

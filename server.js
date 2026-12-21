@@ -12,6 +12,7 @@ const { getIceConfig } = require('./lib/rtc');
 const { createDotWake } = require('./lib/dot-wake');
 const { randomInt } = require('node:crypto');
 const portraits = require('./public/portrait-plates');
+const sculptedFrames = require('./lib/sculpted-frames-v2.json');
 const path = require('path');
 
 const rateLimit = require('express-rate-limit');
@@ -469,13 +470,16 @@ const rtcLimiter = rateLimit({ windowMs: 5 * 60000, max: 15, standardHeaders: tr
 app.get('/api/rtc-config', authenticateJWT, rtcLimiter, async (_req, res) => {
   res.set('Cache-Control', 'private, no-store').json(await getIceConfig());
 });
-// Public, content-addressable dictionary of exactly 1,000 immutable illustrations.
-app.get('/portraits/v1/:plate', (req, res) => {
-  const keys = portraits.fromPath('/portraits/v1/'+req.params.plate);
+// Versioned public art only. V1 images are byte-for-byte unchanged; no uploads
+// or profile data are read by this endpoint.
+app.get('/portraits/:edition/:plate', (req, res) => {
+  const keys = portraits.fromPath('/portraits/'+req.params.edition+'/'+req.params.plate);
   if (!keys) return res.sendStatus(404);
+  const csp = keys[2]>=10 ? "default-src 'none'; img-src data:; style-src 'none'; sandbox" :
+    "default-src 'none'; style-src 'none'; sandbox";
   res.type('image/svg+xml').set({'Cache-Control':'public, max-age=31536000, immutable',
-    'Content-Security-Policy':"default-src 'none'; style-src 'none'; sandbox",
-    'X-Content-Type-Options':'nosniff'}).send(portraits.image(keys));
+    'Content-Security-Policy':csp,
+    'X-Content-Type-Options':'nosniff'}).send(portraits.image(keys,sculptedFrames[keys[2]-10]));
 });
 app.use(express.static(path.join(__dirname, 'public')));
 
