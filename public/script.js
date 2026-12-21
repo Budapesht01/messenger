@@ -231,6 +231,7 @@ function loginSuccess(token, user) {
 }
 
 function logout() {
+    resetDmNotices();
     localStorage.removeItem('token'); localStorage.removeItem('user');
     if (socket) socket.disconnect();
     authDiv.style.display = 'flex'; chatDiv.style.display = 'none';
@@ -263,7 +264,14 @@ function initSocket(token) {
     socket.on('history', () => {});
     registerGroupUpdatedHandler();
 
-   socket.on('private_message', (msg) => {
+    socket.on('private_message', (msg) => {
+        if (!currentUser || !msg || (msg.from !== currentUser.username && msg.to !== currentUser.username)) return;
+        // A replay of the same socket envelope must not add another sound, badge or card.
+        if (msg._id) {
+            if (seenDmEvents.has(msg._id)) return;
+            seenDmEvents.add(msg._id);
+            if (seenDmEvents.size > 256) seenDmEvents.delete(seenDmEvents.values().next().value);
+        }
         const isOwn = msg.from === currentUser?.username;
         const chatPartner = isOwn ? msg.to : msg.from;
         if (currentChat === chatPartner) {
@@ -271,12 +279,13 @@ function initSocket(token) {
             if (msg._id && document.querySelector(`.message[data-id="${msg._id}"]`)) return;
             addMessageToChat(msg);
             if (isOwn) updateFriendPreview(chatPartner, msg);
-            if (!isOwn) markRead(msg.from);
+            if (!isOwn && !document.hidden) markRead(msg.from);
         } else if (!isOwn) {
             unreadCounts[msg.from] = (unreadCounts[msg.from] || 0) + 1;
             updateUnreadBadge(msg.from);
-            const senderName = window._friendsCache?.find(f => f.username === msg.from)?.displayName || msg.from;
-            showNotification(`💬 ${senderName}: ...`);
+            offerDmNotice(msg);
+            playNotifSound();
+            showSystemNoticeIfEnabled(t('Новое личное сообщение'));
         }
         notify();
         updateFriendPreview(chatPartner, msg);
@@ -301,6 +310,7 @@ function initSocket(token) {
     });
 
     socket.on('message_edited', (data) => {
+        reviseDmNotice(data.messageId, data.newText);
         const el = document.querySelector(`.message[data-id="${data.messageId}"]`);
         if (!el) return;
         const t = el.querySelector('.message-text');
@@ -314,6 +324,7 @@ function initSocket(token) {
     });
 
     socket.on('message_deleted', (data) => {
+        reviseDmNotice(data.messageId, null);
         const el = document.querySelector(`.message[data-id="${data.messageId}"]`);
         if (!el) return;
         if (data.hardDelete) {
@@ -1237,6 +1248,7 @@ function setThreadHeader(avatar, canCall) {
 }
 
 function switchChat(username) {
+    dismissDmNotice(username);
     saveDraft();
     currentChat = username; currentGroupId = null; currentChannelId = null;
     document.getElementById('noChatSelected').style.display = 'none';
@@ -2245,10 +2257,6 @@ function renderAvatar(avatar, size = 40) {
 }
 
 function notify() { document.title = '✉️ Новое'; setTimeout(() => document.title = 'Мессенджер', 2000); }
-function showNotification(text) {
-    if (Notification.permission === 'granted') new Notification(text);
-    else if (Notification.permission !== 'denied') Notification.requestPermission();
-}
 
 // ========== Typing ==========
 let typingTimer;
@@ -2395,7 +2403,8 @@ if (isAdmin) {
             document.getElementById('noChatSelected').style.display = 'none';
         }
     }
-    if (typeof Notification !== 'undefined' && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
+    // Only the explicit opt-in button in Settings may request system notification permission.
+    restoreSoundPref();
     initEmojiPicker();
     if (window.visualViewport) {
         window.visualViewport.addEventListener('resize', () => {
@@ -2744,6 +2753,9 @@ const translations = {
         'Удалить из друзей': 'Удалить из друзей', 'О группе': 'О группе',
     },
     en: {
+        'Личное сообщение': 'Direct message', 'Новое личное сообщение': 'New direct message',
+        'Открыть чат': 'Open chat', 'Закрыть уведомление': 'Dismiss notification',
+        'Голосовое сообщение': 'Voice message', 'Фотография': 'Photo', 'Вложение': 'Attachment',
         'Друзья': 'Friends', 'Группы': 'Groups', 'Поиск': 'Search',
         'Запросы': 'Requests', 'Профиль': 'Profile', 'Аватар:': 'Avatar:',
         'Цвет ника:': 'Nick color:', 'Тема оформления': 'Theme',
@@ -4277,17 +4289,126 @@ function playNotifSound() {
 
 function saveSoundPref(val) { localStorage.setItem('soundEnabled', val ? '1' : '0'); }
 
-// Override showNotification to also play sound
-const _origShowNotif = window.showNotification;
-window.showNotification = function(text, opts = {}) {
-    playNotifSound();
-    if (Notification.permission === 'granted' && document.hidden) {
-        const n = new Notification('Mesht', { body: text, icon: '/logo.png', ...opts });
+function restoreSoundPref() {
+    const saved = localStorage.getItem('soundEnabled');
+    const toggle = document.getElementById('soundToggle');
+    if (toggle && saved !== null) toggle.checked = saved === '1';
+}
+
+function showSystemNoticeIfEnabled(text) {
+    if (!document.hidden || !('Notification' in window) || Notification.permission !== 'granted') return;
+    try {
+        const n = new Notification('Mesht', {body: text, icon: '/logo.png'});
         setTimeout(() => n.close(), 5000);
-    }
-    // In-app toast
+    } catch { /* Some mobile browsers do not support the Notification constructor. */ }
+}
+
+function showNotification(text) {
+    playNotifSound();
+    showSystemNoticeIfEnabled(text);
     showToast(text);
+}
+
+// Direct-message cards are local UI: no payloads in storage, worker, title or OS notification.
+const seenDmEvents = new Set();
+const dmQueue = new Map(); // In arrival order, coalesce each sender without changing the displayed target.
+const dmCard = document.getElementById('dmNotice');
+const dmLive = document.getElementById('dmNoticeLive'); // Present before the first event for assistive technology.
+const dmOpen = dmCard.querySelector('.dm-notice-open');
+const dmClose = dmCard.querySelector('.dm-notice-close');
+let dmReturnFocus = null;
+const dmPreview = (text, fallback) => {
+    const clean = typeof text === 'string' ? text.replace(/\s+/gu, ' ').trim() : '';
+    const chars = Array.from(clean);
+    return clean ? chars.slice(0, 100).join('') + (chars.length > 100 ? '…' : '') : t(fallback);
 };
+
+function renderDmNotice() {
+    const next = dmQueue.entries().next().value;
+    if (!next || !currentUser || document.hidden) {
+        dmCard.hidden = true;
+        dmLive.textContent = '';
+        delete dmCard.dataset.sender;
+        dmCard.querySelector('.dm-notice-name').textContent = '';
+        dmCard.querySelector('.dm-notice-excerpt').textContent = '';
+        return;
+    }
+    const [username, item] = next;
+    dmCard.dataset.sender = username;
+    dmCard.setAttribute('aria-label', t('Личное сообщение'));
+    dmCard.querySelector('.dm-notice-kicker').textContent = t('Личное сообщение');
+    dmCard.querySelector('.dm-notice-name').textContent = item.name;
+    dmCard.querySelector('.dm-notice-excerpt').textContent = item.preview;
+    dmOpen.textContent = t('Открыть чат');
+    dmOpen.setAttribute('aria-label', t('Открыть чат') + ': ' + item.name);
+    dmClose.setAttribute('aria-label', t('Закрыть уведомление'));
+    dmCard.hidden = false;
+    const announcement = t('Новое личное сообщение') + ': ' + item.name + '. ' + item.preview;
+    if (dmLive.textContent !== announcement) dmLive.textContent = announcement;
+}
+
+function offerDmNotice(msg) {
+    if (msg.deleted || !msg.from || msg.readBy?.includes(currentUser.username)) return;
+    const fallback = msg.audioUrl ? 'Голосовое сообщение' : msg.imageUrl ? 'Фотография' : 'Вложение';
+    // Cap queue memory; never change the first (actionable) target under the user's pointer.
+    if (!dmQueue.has(msg.from) && dmQueue.size >= 12) dmQueue.delete([...dmQueue.keys()][1]);
+    dmQueue.set(msg.from, {
+        id: msg._id, fallback, preview: dmPreview(msg.text, fallback),
+        name: window._friendsCache?.find(f => f.username === msg.from)?.displayName || msg.from
+    });
+    if (dmQueue.keys().next().value === msg.from) renderDmNotice();
+}
+
+function dismissDmNotice(sender) {
+    if (!dmQueue.has(sender)) return;
+    const wasFirst = dmQueue.keys().next().value === sender;
+    dmQueue.delete(sender);
+    if (wasFirst) renderDmNotice();
+}
+
+function reviseDmNotice(id, newText) {
+    for (const [sender, item] of dmQueue) if (item.id === id) {
+        if (newText === null) dismissDmNotice(sender);
+        else {
+            item.preview = dmPreview(newText, item.fallback);
+            if (dmQueue.keys().next().value === sender) renderDmNotice();
+        }
+        break;
+    }
+}
+
+function resetDmNotices() {
+    dmQueue.clear(); seenDmEvents.clear(); dmReturnFocus = null;
+    renderDmNotice();
+}
+
+dmCard.addEventListener('focusin', e => {
+    if (e.relatedTarget && !dmCard.contains(e.relatedTarget)) dmReturnFocus = e.relatedTarget;
+});
+function dismissDisplayedNotice() {
+    const focused = dmCard.contains(document.activeElement);
+    dismissDmNotice(dmCard.dataset.sender);
+    if (focused && dmCard.hidden) {
+        const previous = dmReturnFocus?.isConnected && dmReturnFocus.getClientRects().length && dmReturnFocus;
+        (previous || document.getElementById('burgerBtn')).focus({preventScroll:true});
+    }
+}
+dmCard.addEventListener('click', e => {
+    const btn = e.target.closest('button');
+    if (!btn || !currentUser || dmCard.hidden) return;
+    if (btn === dmClose) return dismissDisplayedNotice();
+    if (btn !== dmOpen) return;
+    const target = dmCard.dataset.sender;
+    if (!dmQueue.has(target) || dmQueue.keys().next().value !== target) return;
+    closeBurgerMenu();
+    if (document.getElementById('settingsPanel').classList.contains('open')) closeSettingsPanel();
+    switchChat(target);
+    document.querySelector('#chatHeader .chat-title-wrap').focus({preventScroll:true});
+});
+dmCard.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); dismissDisplayedNotice(); }
+});
+document.addEventListener('visibilitychange', renderDmNotice);
 
 function showToast(text) {
     let toast = document.getElementById('appToast');
@@ -4406,9 +4527,7 @@ const _origLoginSuccess = window.loginSuccess;
 window.loginSuccess = function(token, user) {
     if (_origLoginSuccess) _origLoginSuccess.apply(this, arguments);
     // Init sound pref
-    const saved = localStorage.getItem('soundEnabled');
-    const tog = document.getElementById('soundToggle');
-    if (tog && saved !== null) tog.checked = saved === '1';
+    restoreSoundPref();
     // Show onboarding for new users
     setTimeout(showOnboarding, 1200);
     // Update notif button

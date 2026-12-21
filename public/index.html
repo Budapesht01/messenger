@@ -16,6 +16,7 @@
     <link rel="stylesheet" href="signal.css?v=signal1">
     <link rel="stylesheet" href="/paper-picker.css?v=paper1">
     <link rel="stylesheet" href="/astra-paper.css?v=paper2">
+    <link rel="stylesheet" href="/dm-notices.css?v=1">
 </head>
 <body>
 
@@ -872,8 +873,18 @@
         </div>
     </template>
 
+    <span id="dmNoticeLive" role="status" aria-live="polite" aria-atomic="true"></span>
+    <aside id="dmNotice" aria-label="Личное сообщение" hidden>
+        <div class="dm-notice-content">
+            <span class="dm-notice-kicker">Личное сообщение</span>
+            <strong class="dm-notice-name" dir="auto"></strong>
+            <span class="dm-notice-excerpt" dir="auto"></span>
+        </div>
+        <button type="button" class="dm-notice-open">Открыть чат</button>
+        <button type="button" class="dm-notice-close" aria-label="Закрыть уведомление"><span aria-hidden="true">×</span></button>
+    </aside>
     <script src="/socket.io/socket.io.js"></script>
-    <script src="script.js?v=paper1"></script>
+    <script src="script.js?v=dm1"></script>
     <script>
     // Инициализация пикера аватара для группы
     window.addEventListener('load', () => {

@@ -1,10 +1,11 @@
-const CACHE = 'mesht-v6-astra-paper';
+const CACHE = 'mesht-v7-dm-notice';
 const ASSETS = [
   '/',
   '/index.html',
   '/style.css?v=signal1',
   '/signal.css?v=signal1',
-  '/script.js?v=paper1',
+  '/script.js?v=dm1',
+  '/dm-notices.css?v=1',
   '/paper-themes.js?v=paper1',
   '/paper-picker.css?v=paper1',
   '/astra-paper.css?v=paper2',
