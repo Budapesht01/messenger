@@ -368,7 +368,7 @@ socket.on('post_reaction_updated', (data) => {
     socket.on('incoming_call', async (data) => {
         if (peerConnection) { socket.emit('call_reject', { to: data.from }); return; }
         callWith = data.from;
-        peerConnection = new RTCPeerConnection(iceServers);
+        peerConnection = new RTCPeerConnection(await loadIceConfig());
         peerConnection.onicecandidate = (e) => {
             if (e.candidate) socket.emit('call_ice', { to: callWith, candidate: e.candidate });
         };
@@ -2266,7 +2266,7 @@ if (splash) {
         currentUser = JSON.parse(savedUser);
         authDiv.style.display = 'none'; chatDiv.style.display = 'flex';
         initSocket(token); loadFriends(); loadFriendRequests(); loadGroups(); loadProfile(); loadUnread();
-        const isAdmin = currentUser.username === 'Budapesht';
+        const isAdmin = currentUser.isAdmin === true;
 const userInfoEl = document.getElementById('userInfo');
 if (userInfoEl) userInfoEl.innerHTML = `👤 ${currentUser.username}`;
 if (isAdmin) {
@@ -2304,29 +2304,15 @@ let callWith = null;
 let isMuted = false;
 let iceCandidateQueue = [];
 
-const iceServers = { iceServers: [
-    { urls: 'stun:stun.relay.metered.ca:80' },
-    {
-        urls: 'turn:global.relay.metered.ca:80',
-        username: 'f1e5775431e6d374bfd767cd',
-        credential: 'СЮДА_СВОЙ_CREDENTIAL'
-    },
-    {
-        urls: 'turn:global.relay.metered.ca:80?transport=tcp',
-        username: 'f1e5775431e6d374bfd767cd',
-        credential: 'foYdt5C8+xkLxK8N'
-    },
-    {
-        urls: 'turn:global.relay.metered.ca:443',
-        username: 'f1e5775431e6d374bfd767cd',
-        credential: 'foYdt5C8+xkLxK8N'
-    },
-    {
-        urls: 'turns:global.relay.metered.ca:443?transport=tcp',
-        username: 'f1e5775431e6d374bfd767cd',
-        credential: 'foYdt5C8+xkLxK8N'
-    }
-]};
+async function loadIceConfig() {
+    const fallback = { iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }] };
+    try {
+        const res = await apiFetch('/api/rtc-config', { cache: 'no-store', signal: AbortSignal.timeout(5000) });
+        if (!res?.ok) return fallback;
+        const data = await res.json();
+        return Array.isArray(data.iceServers) && data.iceServers.length ? { iceServers: data.iceServers } : fallback;
+    } catch { return fallback; }
+}
 
 async function flushIceCandidates() {
     while (iceCandidateQueue.length) {
@@ -2374,7 +2360,7 @@ async function startCall(username) {
     iceCandidateQueue = [];
     callWith = username;
     localStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    peerConnection = new RTCPeerConnection(iceServers);
+    peerConnection = new RTCPeerConnection(await loadIceConfig());
     localStream.getTracks().forEach(t => peerConnection.addTrack(t, localStream));
     peerConnection.ontrack = (e) => {
         document.getElementById('remoteAudio').srcObject = e.streams[0];
@@ -2479,7 +2465,7 @@ async function openAdminPanel() {
             <span style="font-size:20px;">${u.avatar || '😀'}</span>
             <span style="flex:1; font-size:13px; color:var(--text-primary);">${escapeHtml(u.username)}</span>
             <span style="font-size:11px; color:${u.online ? '#22c55e' : 'var(--text-secondary)'};">${u.online ? '● online' : 'ofline'}</span>
-            ${u.username !== 'Budapesht' ? `<button onclick="adminDeleteUser('${escapeHtml(u.username)}')" style="background:rgba(239,68,68,0.1); border:none; color:#ef4444; border-radius:6px; padding:3px 8px; cursor:pointer; font-size:12px;">🗑</button>` : '<span style="font-size:11px; color:gold;">👑</span>'}
+            ${u.username !== currentUser.username ? `<button onclick="adminDeleteUser('${escapeHtml(u.username)}')" style="background:rgba(239,68,68,0.1); border:none; color:#ef4444; border-radius:6px; padding:3px 8px; cursor:pointer; font-size:12px;">🗑</button>` : '<span style="font-size:11px; color:gold;">👑</span>'}
         </div>
     `).join('');
 

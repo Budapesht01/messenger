@@ -7,11 +7,29 @@ const mongoose = require('mongoose');
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const cors = require('cors');
-const multer = require('multer');
+const { registerUploads } = require('./lib/uploads');
+const { getIceConfig } = require('./lib/rtc');
+const { randomInt } = require('node:crypto');
 const path = require('path');
-const fs = require('fs');
+
 const rateLimit = require('express-rate-limit');
 const helmet = require('helmet');
+
+const isProduction = process.env.NODE_ENV === 'production';
+const siteUrl = process.env.SITE_URL || process.env.RENDER_EXTERNAL_URL;
+if (!process.env.MONGODB_URI || !process.env.JWT_SECRET ||
+    (isProduction && (Buffer.byteLength(process.env.JWT_SECRET) < 32 || !siteUrl))) {
+  console.error('Set MONGODB_URI, a strong JWT_SECRET (at least 32 bytes) and an HTTPS public origin for production.');
+  process.exit(1);
+}
+let allowedOrigins;
+try {
+  allowedOrigins = [...new Set([siteUrl, process.env.RENDER_EXTERNAL_URL].filter(Boolean).map(value => {
+    const u = new URL(value);
+    if ((isProduction && u.protocol !== 'https:') || u.username || u.password || u.search || u.hash || u.pathname !== '/') throw new Error();
+    return u.origin;
+  }))];
+} catch { console.error('Invalid public origin in SITE_URL or RENDER_EXTERNAL_URL'); process.exit(1); }
 
 // Rate limiters
 const authLimiter = rateLimit({
@@ -40,11 +58,18 @@ app.use(helmet({
   crossOriginEmbedderPolicy: false
 }));
 const server = http.createServer(app);
-const allowedOrigins = process.env.SITE_URL ? [process.env.SITE_URL] : [];
 const io = new Server(server, { cors: { origin: allowedOrigins, methods: ["GET", "POST"] } });
 app.use(cors({ origin: allowedOrigins }));
 app.use(express.json());
-app.use(express.static('public'));
+let databaseInitialized = false;
+app.get('/healthz', async (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    if (!databaseInitialized || mongoose.connection.readyState !== 1) throw new Error();
+    await mongoose.connection.db.admin().ping({ maxTimeMS: 1500 });
+    res.json({ status: 'ok' });
+  } catch { res.status(503).json({ status: 'unavailable' }); }
+});
 app.get('/.well-known/assetlinks.json', (req, res) => {
   res.json([       
     {
@@ -63,45 +88,13 @@ app.use('/api/register/verify', authLimiter);
 app.use('/api/register/send-code', emailLimiter);
 app.use('/api/password/forgot', emailLimiter);
 
-// Uploads папка
-const uploadsDir = path.join(__dirname, 'public', 'uploads');
-if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
-
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, uploadsDir),
-  filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname).toLowerCase();
-    cb(null, `${Date.now()}_${Math.random().toString(36).substr(2,6)}${ext}`);
-  }
-});
-const upload = multer({
-  storage,
-  limits: { fileSize: 10 * 1024 * 1024 }, // 10mb
-  fileFilter: (req, file, cb) => {
-  const allowedExts = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.webm', '.ogg', '.mp3', '.wav'];
-  const allowedMimes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'audio/webm', 'audio/ogg', 'audio/mpeg', 'audio/wav', 'video/webm'];
-  const ext = path.extname(file.originalname).toLowerCase();
-  const mime = file.mimetype;
-  if (allowedMimes.includes(mime) || allowedExts.includes(ext)) {
-    cb(null, true);
-  } else {
-    cb(new Error('File type not allowed'), false);
-  }
-}
-});
-
-if (!process.env.MONGODB_URI || !process.env.JWT_SECRET) {
-  console.error('Missing MONGODB_URI or JWT_SECRET');
-  process.exit(1);
-}
-
-mongoose.connect(process.env.MONGODB_URI)
+mongoose.connect(process.env.MONGODB_URI, { serverSelectionTimeoutMS: 4000 })
   .then(async () => {
-    console.log('✅ MongoDB connected');
     await User.updateMany({}, { online: false, socketId: null });
-    console.log('✅ Online status reset');
+    databaseInitialized = true;
+    console.log('MongoDB ready');
   })
-  .catch(err => console.error('❌ MongoDB connection error:', err));
+  .catch(() => { console.error('MongoDB initialization failed; check database settings and network access.'); process.exit(1); });
 
 // ========== Модели ==========
 const UserSchema = new mongoose.Schema({
@@ -187,18 +180,21 @@ const authenticateJWT = (req, res, next) => {
       return res.status(403).json({ error: 'Token revoked. Please login again.' });
     }
     req.user = decoded;
+    req.account = user;
     next();
   });
 };
 
-const ADMIN_USERNAME = process.env.ADMIN_USERNAME
+const ADMIN_USERNAME = process.env.ADMIN_USERNAME;
+const ADMIN_EMAIL = process.env.ADMIN_EMAIL?.trim().toLowerCase();
 
 const RESEND_API_KEY = process.env.RESEND_API_KEY;
 
 function sendMail(to, subject, html) {
+  if (!RESEND_API_KEY || !process.env.RESEND_FROM) return Promise.reject(new Error('Почта не настроена.'));
   return new Promise((resolve, reject) => {
     const body = JSON.stringify({
-      from: 'Mesht <Meshtsupport@budapesht.org>',
+      from: process.env.RESEND_FROM,
       to: [to],
       subject,
       html
@@ -217,24 +213,25 @@ function sendMail(to, subject, html) {
       res.on('data', chunk => data += chunk);
       res.on('end', () => {
         if (res.statusCode >= 200 && res.statusCode < 300) {
-          console.log(`✅ Email sent to ${to}`);
           resolve(data);
         } else {
-          console.error('❌ Resend error:', data);
+          console.error('Mail provider returned HTTP', res.statusCode);
           reject(new Error('Не удалось отправить письмо'));
         }
       });
     });
-    req.on('error', reject);
+    req.setTimeout?.(10000, () => req.destroy(new Error('Mail service timeout')));
+    req.on('error', () => reject(new Error('Почтовый сервис недоступен.')));
     req.write(body);
     req.end();
   });
 }
 function genCode() {
-  return Math.floor(100000 + Math.random() * 900000).toString();
+  return randomInt(100000, 1000000).toString();
 }
+const isAdminAccount = account => Boolean(ADMIN_USERNAME && ADMIN_EMAIL && account?.username === ADMIN_USERNAME && account.emailVerified && account.email?.toLowerCase() === ADMIN_EMAIL);
 const requireAdmin = (req, res, next) => {
-  if (req.user.username !== ADMIN_USERNAME) return res.status(403).json({ error: 'Access denied' });
+  if (!isAdminAccount(req.account)) return res.status(403).json({ error: 'Access denied' });
   next();
 };
 
@@ -260,7 +257,7 @@ app.post('/api/register/send-code', async (req, res) => {
   try {
     await sendMail(email, 'Код регистрации — Mesht', `<div style="font-family:sans-serif;padding:24px;background:#1a1d2e;border-radius:12px;color:#fff;max-width:400px;margin:auto"><h2 style="color:#6ab0f3;margin:0 0 8px">Mesht</h2><p style="color:rgba(255,255,255,0.6);margin:0 0 20px">Код подтверждения регистрации</p><div style="font-size:32px;font-weight:700;letter-spacing:8px;text-align:center;padding:16px;background:rgba(255,255,255,0.05);border-radius:8px">${code}</div><p style="color:rgba(255,255,255,0.4);font-size:12px;margin-top:12px;text-align:center">Действует 10 минут</p></div>`);
   } catch (e) {
-    return res.status(500).json({ error: e.message });
+    return res.status(503).json({ error: 'Почтовый сервис недоступен. Попробуйте позже.' });
   }
   res.json({ message: 'Code sent' });
 });
@@ -282,7 +279,7 @@ app.post('/api/register/verify', async (req, res) => {
   await newUser.save();
   await PendingVerification.deleteOne({ email });
   const token = jwt.sign({ username: newUser.username, tokenVersion: 0 }, process.env.JWT_SECRET, { expiresIn: '7d' });
-  res.json({ token, user: { username: newUser.username, avatar: newUser.avatar, color: newUser.color } });
+  res.json({ token, user: { username: newUser.username, avatar: newUser.avatar, color: newUser.color, isAdmin: isAdminAccount(newUser) } });
 });
 
 // Вход по email + пароль
@@ -297,12 +294,12 @@ app.post('/api/login', async (req, res) => {
     process.env.JWT_SECRET,
     { expiresIn: '7d' }
   );
-  res.json({ token, user: { username: user.username, avatar: user.avatar, color: user.color } });
+  res.json({ token, user: { username: user.username, avatar: user.avatar, color: user.color, isAdmin: isAdminAccount(user) } });
 });
 
 app.get('/api/me', authenticateJWT, async (req, res) => {
   const user = await User.findOne({ username: req.user.username });
-  res.json({ username: user.username, displayName: user.displayName || '', bio: user.bio || '', birthdate: user.birthdate || '', birthdateVisible: !!user.birthdateVisible, avatar: user.avatar, bannerColor: user.bannerColor || '', bannerImage: user.bannerImage || '', color: user.color, email: user.email });
+  res.json({ username: user.username, isAdmin: isAdminAccount(user), displayName: user.displayName || '', bio: user.bio || '', birthdate: user.birthdate || '', birthdateVisible: !!user.birthdateVisible, avatar: user.avatar, bannerColor: user.bannerColor || '', bannerImage: user.bannerImage || '', color: user.color, email: user.email });
 });
 
 app.post('/api/me/update', authenticateJWT, async (req, res) => {
@@ -347,7 +344,7 @@ app.post('/api/password/forgot', async (req, res) => {
   try {
   await sendMail(email, 'Reset password', `<h2>Enter the code to reset the password: <b>${code}</b></h2><p>valid for 10 minutes.</p>`);
 } catch (e) {
-  return res.status(500).json({ error: e.message });
+  return res.status(503).json({ error: 'Почтовый сервис недоступен. Попробуйте позже.' });
 }
   res.json({ message: 'Code sent' });
 });
@@ -400,11 +397,13 @@ app.post('/api/change-password', authenticateJWT, async (req, res) => {
 });
 
 // ========== UPLOAD IMAGE ==========
-app.post('/api/upload', authenticateJWT, upload.single('image'), (req, res) => {
-  if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
-  const imageUrl = `/uploads/${req.file.filename}`;
-  res.json({ imageUrl });
+const mediaLimiter = rateLimit({ windowMs: 15 * 60000, max: 30, standardHeaders: true, legacyHeaders: false });
+registerUploads(app, mongoose, authenticateJWT, mediaLimiter, path.join(__dirname, 'public', 'uploads'));
+const rtcLimiter = rateLimit({ windowMs: 5 * 60000, max: 15, standardHeaders: true, legacyHeaders: false });
+app.get('/api/rtc-config', authenticateJWT, rtcLimiter, async (_req, res) => {
+  res.set('Cache-Control', 'private, no-store').json(await getIceConfig());
 });
+app.use(express.static(path.join(__dirname, 'public')));
 
 // ========== USERS ==========
 app.get('/api/users/search', authenticateJWT, async (req, res) => {
@@ -584,11 +583,19 @@ app.get('/api/unread/groups', authenticateJWT, async (req, res) => {
   res.json(counts);
 });
 
+function memberOf(id, username) {
+  return mongoose.isObjectIdOrHexString(id) ? Group.exists({ _id: id, members: username }) : Promise.resolve(false);
+}
+async function canUseMessage(message, username) {
+  if (!message || message.deleted) return false;
+  return message.groupId ? !!(await memberOf(message.groupId, username)) : [message.from, message.to].includes(username);
+}
+
 // Реакция на сообщение
 app.post('/api/messages/:id/react', authenticateJWT, async (req, res) => {
   const { emoji } = req.body;
   const message = await Message.findById(req.params.id);
-  if (!message) return res.status(404).json({ error: 'Not found' });
+  if (!await canUseMessage(message, req.user.username)) return res.status(404).json({ error: 'Not found' });
 
   const existing = message.reactions.find(r => r.emoji === emoji);
   if (existing) {
@@ -685,6 +692,7 @@ app.post('/api/groups/:id/leave', authenticateJWT, async (req, res) => {
   if (!group) return res.status(404).json({ error: 'Not found' });
   if (group.owner === req.user.username) return res.status(400).json({ error: 'Owner cannot leave' });
   await Group.updateOne({ _id: group._id }, { $pull: { members: req.user.username } });
+  io.in('user:' + req.account._id).socketsLeave('group:' + group._id);
   for (const member of group.members) {
     const u = await User.findOne({ username: member });
     if (u && u.socketId) io.to(u.socketId).emit('group_member_left', { groupId: group._id, username: req.user.username });
@@ -802,7 +810,7 @@ app.delete('/api/admin/users/:username/messages', authenticateJWT, requireAdmin,
 // Закрепить/открепить сообщение
 app.post('/api/messages/:id/pin', authenticateJWT, async (req, res) => {
     const msg = await Message.findById(req.params.id);
-    if (!msg) return res.status(404).json({ error: 'Not found' });
+    if (!await canUseMessage(msg, req.user.username)) return res.status(404).json({ error: 'Not found' });
     msg.pinned = !msg.pinned;
     await msg.save();
     res.json({ pinned: msg.pinned });
@@ -812,7 +820,9 @@ app.post('/api/messages/:id/pin', authenticateJWT, async (req, res) => {
 app.post('/api/messages/forward', authenticateJWT, async (req, res) => {
     const { messageId, to, groupId } = req.body;
     const orig = await Message.findById(messageId);
-    if (!orig) return res.status(404).json({ error: 'Not found' });
+    if (!await canUseMessage(orig, req.user.username)) return res.status(404).json({ error: 'Not found' });
+    if ((!to && !groupId) || (to && groupId)) return res.status(400).json({ error: 'Choose one destination' });
+    if (groupId && !await memberOf(groupId, req.user.username)) return res.status(403).json({ error: 'Forbidden' });
     const user = await User.findOne({ username: req.user.username });
     const newMsg = new Message({
         from: req.user.username,
@@ -820,6 +830,8 @@ app.post('/api/messages/forward', authenticateJWT, async (req, res) => {
         groupId: groupId || null,
         text: orig.text,
         imageUrl: orig.imageUrl || null,
+        audioUrl: orig.audioUrl || null,
+        audioDuration: orig.audioDuration || 0,
         forwardedFrom: orig.from,
         color: user.color,
         avatar: user.avatar
@@ -857,6 +869,7 @@ io.use(async (socket, next) => {
 
 io.on('connection', async (socket) => {
   const user = socket.user;
+  socket.join('user:' + user._id);
   await User.updateOne({ username: user.username }, { online: true, socketId: socket.id, lastSeen: new Date() });
   const userDoc = await User.findOne({ username: user.username });
 
@@ -906,6 +919,7 @@ io.on('connection', async (socket) => {
   // ===== Групповые сообщения =====
   socket.on('send_group_message', async (data) => {
     const { groupId, text, imageUrl, audioUrl, audioDuration, replyTo } = data;
+    if (!await memberOf(groupId, user.username)) return;
     if (!text?.trim() && !imageUrl && !audioUrl) return;
     const freshUser = await User.findOne({ username: user.username });
     const message = new Message({
@@ -967,6 +981,7 @@ io.on('connection', async (socket) => {
   socket.on('typing', async (data) => {
     const { to, groupId } = data;
     if (groupId) {
+      if (!await memberOf(groupId, user.username)) return;
       socket.to(`group:${groupId}`).emit('typing', { from: user.username, groupId });
     } else if (to) {
       const u = await User.findOne({ username: to });
@@ -974,10 +989,10 @@ io.on('connection', async (socket) => {
     }
   });
 
-  socket.on('join_group_room', (groupId) => socket.join(`group:${groupId}`));
+  socket.on('join_group_room', async (groupId) => await memberOf(groupId, user.username) && socket.join(`group:${groupId}`));
 
   socket.on('mark_group_read', async ({ groupId }) => {
-    if (!user || !groupId) return;
+    if (!user || !await memberOf(groupId, user.username)) return;
     await Message.updateMany(
       { groupId, from: { $ne: user.username }, readBy: { $ne: user.username } },
       { $addToSet: { readBy: user.username } }

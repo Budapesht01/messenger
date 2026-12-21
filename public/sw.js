@@ -1,4 +1,4 @@
-const CACHE = 'mesht-v1';
+const CACHE = 'mesht-v2';
 const ASSETS = [
   '/',
   '/index.html',
@@ -19,7 +19,7 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys().then(keys =>
-      Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))
+      Promise.all(keys.filter(k => k.startsWith('mesht-') && k !== CACHE).map(k => caches.delete(k)))
     ).then(() => self.clients.claim())
   );
 });
@@ -29,7 +29,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
 
   // API и socket — всегда сеть
-  if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/socket.io/') || url.pathname.startsWith('/uploads/')) {
+  if (url.origin !== self.location.origin || e.request.method !== 'GET' || url.pathname === '/healthz' || url.pathname.startsWith('/api/') || url.pathname.startsWith('/socket.io/') || url.pathname.startsWith('/uploads/')) {
     return;
   }
 
