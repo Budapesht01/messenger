@@ -28,10 +28,23 @@ def run(a, b, photos):
     X,Y,W,H = bounds['x'],bounds['y'],bounds['width'],bounds['height']
     cdp = a.context.new_cdp_session(a)
     def gesture(events):
+        # A same-timestamp CDP jump and release produces a Chromium fling; the
+        # next native tap can cancel that fling rather than click its target.
+        # Sample a finger path over real frames, without delaying any app action.
+        def frames():
+            a.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
+        last=None
         for kind,x,y in events:
-            cdp.send('Input.dispatchTouchEvent',{'type':kind,'touchPoints':([] if kind=='touchEnd' else
-                         [{'x':X+W*x,'y':Y+H*y,'radiusX':5,'radiusY':5,'id':1}])})
-        a.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
+            points=[(x,y)]
+            if kind=='touchMove' and last is not None:
+                lx,ly=last
+                points=[(lx+(x-lx)*i/5, ly+(y-ly)*i/5) for i in range(1,6)]
+            for xx,yy in points:
+                if kind!='touchStart': frames()
+                cdp.send('Input.dispatchTouchEvent',{'type':kind,'touchPoints':([] if kind=='touchEnd' else
+                             [{'x':X+W*xx,'y':Y+H*yy,'radiusX':5,'radiusY':5,'id':1}])})
+            last=(x,y)
+        frames()
     gesture([('touchStart',.5,.60),('touchMove',.5+3/W,.60+2/H),('touchEnd',0,0)])
     check(room(a).locator('.room-writing').is_visible(), 'ordinary 3px touch jitter opens the object')
     if not room(a).locator('.room-writing').is_visible():

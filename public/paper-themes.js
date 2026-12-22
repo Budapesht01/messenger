@@ -3,9 +3,9 @@
   'use strict';
   const themes = [
     // id, Russian/English label, browser chrome, miniature sidebar, miniature paper, ink
-    ['paper', 'Бумага', 'Paper', '#f4ebd9', '#faf3e6', '#fffaf0', '#8d2b35'],
-    ['manuscript', 'Манускрипт', 'Manuscript', '#efeadb', '#f5f0e2', '#fbf7eb', '#942e24'],
-    ['archive', 'Архив', 'Archive', '#090909', '#101010', '#151515', '#f1f0eb'],
+    ['paper', 'Бумага', 'Paper', '#f2eee5', '#f9f6ec', '#fffdf6', '#993733'],
+    ['manuscript', 'Манускрипт', 'Manuscript', '#eeeada', '#f7f4e7', '#fbf9ed', '#8d332b'],
+    ['archive', 'Архив', 'Archive', '#0d0e0e', '#131414', '#202120', '#f1f0eb'],
     ['cyanotype', 'Цианотипия', 'Cyanotype', '#102e53', '#163a61', '#102e53', '#c0eff1'],
     ['binding', 'Переплёт', 'Bookbinding', '#282d25', '#30382f', '#282d25', '#e3c991'],
     ['dark', 'Полночь', 'Midnight', '#101011', '#151516', '#101011', '#ff6842'],

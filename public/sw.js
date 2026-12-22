@@ -1,22 +1,26 @@
-const CACHE = 'mesht-v15-room';
+const CACHE = 'mesht-v16-bureau';
 const ASSETS = [
   '/',
   '/index.html',
+  '/mesht-edition.css?v=1',
+  '/mesht-edition-studio.css?v=1',
+  '/edition-mark.svg',
+  ...[72,96,128,144,152,192,384,512].map(size => `/icons/icon-${size}x${size}.png`),
   '/style.css?v=signal1',
   '/signal.css?v=signal1',
   '/script.js?v=room1',
   '/room-session.js?v=2',
-  '/room-scene.js?v=2',
+  '/room-scene.js?v=edition16',
   '/room-scene.css?v=1',
-  '/room.js?v=2',
-  '/room.css?v=1',
+  '/room.js?v=edition16',
+  '/room.css?v=edition16',
   '/mesht-mobile.css?v=2',
   '/mesht-settings.css?v=1',
   '/banner-gallery.css?v=1',
   '/banner-plates-index.js?v=1',
   '/banner-gallery.js?v=1',
   '/mesht-dialogs.js?v=1',
-  '/mesht-preferences.js?v=1',
+  '/mesht-preferences.js?v=edition16',
   '/mesht-mobile.js?v=2',
   '/portrait-plates.js?v=2',
   '/portrait-studio.js?v=2',
@@ -25,13 +29,15 @@ const ASSETS = [
   '/account-sessions.css?v=1',
   '/dm-notices.css?v=1',
   '/mesht-flows.css?v=1',
-  '/paper-themes.js?v=paper1',
+  '/paper-themes.js?v=edition16',
   '/paper-picker.css?v=paper1',
   '/astra-paper.css?v=paper2',
-  '/chat-atlas.css?v=atlas2',
-  '/chat-atlas.js?v=atlas1',
+  '/chat-atlas.css?v=edition16',
+  '/chat-atlas.js?v=edition16',
   ...['paper','manuscript','archive','cyanotype','binding','dark','light','aurora','ember','forest','rose'].flatMap(id => ['svg','webp'].map(ext => '/wallpapers/' + id + '.' + ext)),
   '/manifest.json',
+  '/editions/paper.webp',
+  ...['paper','manuscript','archive','cyanotype','binding','dark','light','aurora','ember','forest','rose'].map(id => '/editions/' + id + '.svg'),
   ...['paper','manuscript','archive','cyanotype','binding'].map(edition => '/plates/' + edition + '.svg'),
   '/mesht.svg',
   '/wordmark.svg',
@@ -58,7 +64,9 @@ self.addEventListener('activate', e => {
 });
 
 // Cache only known, public static resources. API, uploads, polling and private URLs never enter the cache.
-const PUBLIC_PATHS = new Set(ASSETS.map(path => path.split('?')[0]));
+const LAZY_ART = ['manuscript','archive','cyanotype','binding','dark','light','aurora','ember','forest','rose'].map(id => '/editions/' + id + '.webp');
+const CACHEABLE_ASSETS = [...ASSETS, ...LAZY_ART];
+const PUBLIC_PATHS = new Set(CACHEABLE_ASSETS.map(path => path.split('?')[0]));
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== self.location.origin || !PUBLIC_PATHS.has(url.pathname)) return;
@@ -68,7 +76,7 @@ self.addEventListener('fetch', e => {
       const res = await fetch(e.request);
       if (res.ok && !res.redirected && !url.searchParams.has('token')) {
         // Precache names are canonical. Never persist arbitrary URL parameters.
-        if (ASSETS.includes(url.pathname + url.search)) await cache.put(e.request, res.clone()).catch(() => {});
+        if (CACHEABLE_ASSETS.includes(url.pathname + url.search)) await cache.put(e.request, res.clone()).catch(() => {});
       }
       return res;
     } catch (error) {

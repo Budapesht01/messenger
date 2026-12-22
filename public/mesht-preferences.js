@@ -81,6 +81,24 @@
         const nav=document.querySelector('.mesht-settings-nav');
         if(nav && !nav.dataset.meshtBound){
             nav.dataset.meshtBound='1';
+            const indexButton=document.getElementById('settingsToIndex');
+            const links=[...nav.querySelectorAll('button[data-settings-target]')];
+            const scroller=nav.closest('.settings-overlay-inner');
+            const chapters=links.map(link=>document.getElementById(link.dataset.settingsTarget));
+            // An index, not five hidden tabs: every control remains reachable by search, keyboard and touch.
+            const mark=()=>{
+                const cutoff=scroller.getBoundingClientRect().top+(scroller.querySelector('.settings-overlay-header')?.offsetHeight||48)+35;
+                let active=-1;
+                chapters.forEach((section,i)=>{if(section && section.getBoundingClientRect().top<=cutoff)active=i;});
+                links.forEach((link,i)=>{if(i===active)link.setAttribute('aria-current','location');else link.removeAttribute('aria-current');});
+            };
+            let scheduled=false;
+            scroller?.addEventListener('scroll',()=>{if(!scheduled){scheduled=true;requestAnimationFrame(()=>{scheduled=false;mark();});}},{passive:true});
+            indexButton?.addEventListener('click',()=>{
+                const link=links.find(item=>item.getAttribute('aria-current')==='location')||links[0];
+                if(link)link.focus({preventScroll:true});
+                if(scroller)scroller.scrollTo({top:Math.max(0,nav.getBoundingClientRect().top-scroller.getBoundingClientRect().top+scroller.scrollTop-64),behavior:chooseMotion()?'instant':'smooth'});
+            });
             nav.addEventListener('click',e=>{
                 const btn=e.target.closest('button[data-settings-target]');
                 const section=btn&&document.getElementById(btn.dataset.settingsTarget);

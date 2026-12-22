@@ -1,0 +1,13 @@
+<!-- Original Mesht edition maker's stamp. Keep the folded letter inside the maskable safe zone. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="512" height="512">
+  <rect width="128" height="128" fill="#913d38"/>
+  <g transform="translate(16 16) scale(3)" stroke-linejoin="round">
+    <path d="M3 9 14 4l15 5-11 5ZM3 9v14l15 5V14m0 14 11-5V9" fill="#4a2925" stroke="#4a2925" stroke-width="1.5" transform="translate(.6 1.4)"/>
+    <path d="M3 9 14 4l15 5-11 5z" fill="#fbf4df"/>
+    <path d="M3 9v14l15 5V14z" fill="#eddabb"/>
+    <path d="M18 14v14l11-5V9z" fill="#c6a785"/>
+    <path d="M3 9 14 4l15 5-11 5zM3 9v14l15 5V14m0 14 11-5V9" fill="none" stroke="#4b352d" stroke-width=".58"/>
+    <path d="m6.8 14 7.7 2.6m-7.7 1.8 7.7 2.6" fill="none" stroke="#8c4039" stroke-width="1.1"/>
+    <path d="m7.7 7 11 3.8 5-2" fill="none" stroke="#be8e72" stroke-width=".5"/>
+  </g>
+</svg>

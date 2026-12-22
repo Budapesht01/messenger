@@ -16,7 +16,7 @@ function browser(initial, blocked=false) {
 }
 test('Paper default for missing/unknown preference; reading never overwrites unrelated data',()=>{
   const fresh=browser([['ownBanner','#337766']]);assert.equal(fresh.root.theme,'paper');assert.equal(fresh.storage.has('theme'),false);assert.equal(fresh.storage.get('ownBanner'),'#337766');
-  for(const id of ['unknown','toString','__proto__']) {const state=browser([['theme',id]]);assert.equal(state.root.theme,'paper');assert.equal(state.meta.content,'#f4ebd9');}
+  for(const id of ['unknown','toString','__proto__']) {const state=browser([['theme',id]]);assert.equal(state.root.theme,'paper');assert.equal(state.meta.content,'#f2eee5');}
 });
 test('all 11 explicit IDs survive refresh; both settings pickers and system chrome update together',()=>{
   const ids=['paper','manuscript','archive','cyanotype','binding','dark','light','aurora','ember','forest','rose'];

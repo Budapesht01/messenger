@@ -2,17 +2,17 @@
 (() => {
   'use strict';
   const shelves = {
-    paper: ['Книжная тетрадь', 'Book signature'],
-    manuscript: ['Бамбук тушью', 'Bamboo study'],
-    archive: ['Микрофильм', 'Microfilm frame'],
-    cyanotype: ['Астролябия', 'Astrolabe drawing'],
-    binding: ['Переплётный шов', 'Bookbinder’s stitch'],
-    dark: ['Ночной эфир', 'Night signal'],
-    light: ['Авиапочта', 'Air mail'],
-    aurora: ['Полярное сияние', 'Polar curtains'],
-    ember: ['Фонарь', 'Storm lantern'],
-    forest: ['Годичные кольца', 'Growth rings'],
-    rose: ['Гербарий', 'Pressed rose']
+    paper: ['Почтовая печать', 'Correspondence stamp'],
+    manuscript: ['Складная панорама', 'Folded landscape'],
+    archive: ['Магнитная лента', 'Magnetic tape'],
+    cyanotype: ['Контактная рама', 'Contact-print frame'],
+    binding: ['Книжный пресс', 'Book press'],
+    dark: ['Телеграфный ключ', 'Telegraph key'],
+    light: ['Аэрограмма', 'Aerogramme'],
+    aurora: ['Оптическая скамья', 'Optical bench'],
+    ember: ['Почтовый звонок', 'Counter bell'],
+    forest: ['Полевой блокнот', 'Field journal'],
+    rose: ['Шёлковый веер', 'Silk fan']
   };
   const presets = window.MeshtThemes.themes;
   const key = 'mesht.chatWallpaper.v1';

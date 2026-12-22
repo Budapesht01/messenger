@@ -4,34 +4,36 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
     <link rel="manifest" href="/manifest.json">
-    <meta name="theme-color" id="themeColorMeta" content="#f4ebd9">
+    <meta name="theme-color" id="themeColorMeta" content="#f2eee5">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Mesht">
     <link rel="apple-touch-icon" href="/logo.png">
     <title>Mesht</title>
-    <link rel="icon" type="image/svg+xml" href="/mesht.svg">
-    <script src="/paper-themes.js?v=paper1"></script>
-    <script defer src="/chat-atlas.js?v=atlas1"></script>
+    <link rel="icon" type="image/svg+xml" href="/edition-mark.svg">
+    <script src="/paper-themes.js?v=edition16"></script>
+    <script defer src="/chat-atlas.js?v=edition16"></script>
     <link rel="stylesheet" href="style.css?v=signal1">
     <link rel="stylesheet" href="signal.css?v=signal1">
     <link rel="stylesheet" href="/paper-picker.css?v=paper1">
     <link rel="stylesheet" href="/astra-paper.css?v=paper2">
     <link rel="stylesheet" href="/dm-notices.css?v=1">
-    <link rel="stylesheet" href="/chat-atlas.css?v=atlas2">
+    <link rel="stylesheet" href="/chat-atlas.css?v=edition16">
     <link rel="stylesheet" href="/mesht-mobile.css?v=2">
     <link rel="stylesheet" href="/mesht-settings.css?v=1">
-    <script src="/mesht-preferences.js?v=1"></script>
+    <script src="/mesht-preferences.js?v=edition16"></script>
     <script src="/mesht-dialogs.js?v=1"></script>
     <script defer src="/mesht-mobile.js?v=2"></script>
     <link rel="stylesheet" href="/banner-gallery.css?v=1">
     <script defer src="/banner-plates-index.js?v=1"></script>
     <script defer src="/banner-gallery.js?v=1"></script>
+    <link rel="stylesheet" href="/mesht-edition.css?v=1">
 </head>
 <body>
 
 <svg class="symbol-library" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
     <defs>
+        <symbol id="ed-fold" viewBox="0 0 32 32"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="square" stroke-linejoin="round"><path d="M3 9 14 4l15 5-11 5zM3 9v14l15 5V14m0 14 11-5V9M7 14l7 2.4m-7 1.6 7 2.4"/></g></symbol>
         <symbol id="i-mark" viewBox="0 0 24 24"><path stroke="none" fill="currentColor" d="M0 20 6 4h5l2 7 4-7h5l2 16h-5l-1-8-5 7h-3l-2-8-3 9Z"/></symbol>
         <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></symbol>
         <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></symbol>
@@ -61,11 +63,11 @@
 
 <!-- Авторизация -->
 <div id="auth" class="auth-container">
-    <header class="poster">
-        <div class="poster-caption micro"><svg class="glyph" aria-hidden="true"><use href="#i-mark"/></svg> Мессенджер <i></i><span id="authProgress" aria-hidden="true">01 / 01</span></div>
-        <h1><img src="/wordmark.svg" alt="Mesht"></h1>
-        <svg class="wave" aria-hidden="true" viewBox="0 0 700 340"><use href="#signal"/></svg>
-        <div class="scale micro" aria-hidden="true"><span>00</span><span>25</span><span>50</span><span>75</span><span>100</span></div>
+    <header class="poster ed-cover">
+        <div class="ed-imprint"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#ed-fold"/></svg><span data-mesht-ru="Бюро переписки" data-mesht-en="Correspondence bureau">Бюро переписки</span><span class="ed-imprint-rule"></span><span id="authProgress" aria-hidden="true">01 / 01</span></div>
+        <h1 class="ed-masthead" lang="en">Mesht<span>.</span></h1>
+        <div class="ed-plate" aria-hidden="true"><span class="ed-reg ed-reg-a"></span><span class="ed-reg ed-reg-b"></span><span class="ed-plate-art"></span></div>
+        <div class="ed-colophon"><p><span data-mesht-ru="Для писем" data-mesht-en="For letters">Для писем</span><br> <span data-mesht-ru="и разговоров." data-mesht-en="and conversations.">и разговоров.</span></p><span class="ed-edition-label" aria-hidden="true"></span></div>
     </header>
     <main class="auth-card">
         <h2 id="authTitle" aria-live="polite">Вход в Mesht</h2>
@@ -145,8 +147,8 @@
                 <button id="burgerBtn" aria-label="Меню профиля" aria-controls="burgerDropdown" aria-expanded="false" class="burger-btn" onclick="toggleBurgerMenu()">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
                 </button>
-                <h2 class="sidebar-title">Чаты</h2>
-                <button class="quick-settings" aria-label="Настройки" onclick="openSettingsPanel()"><svg class="glyph" aria-hidden="true"><use href="#i-settings"/></svg></button>
+                <div class="ed-index-heading"><span class="ed-index-imprint" aria-hidden="true">Mesht<span>.</span> / <span class="ed-imprint-text" data-mesht-ru="Бюро переписки" data-mesht-en="Correspondence bureau">Бюро переписки</span></span><h2 class="sidebar-title">Чаты</h2></div>
+                <button class="quick-settings" aria-label="Настройки" onclick="openSettingsPanel()"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h4m4 0h8M4 12h10m4 0h2M4 17.5h2m4 0h10"/><circle cx="10" cy="6.5" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="17.5" r="2"/></svg></button>
             </div>
             <!-- Бургер дропдаун -->
             <div id="burgerDropdown" class="burger-dropdown" style="display:none;">
@@ -174,21 +176,21 @@
                 </button>
             </div>
             <nav class="tabs" aria-label="Разделы">
-                <span class="rail-logo" aria-label="Mesht" role="img"><svg class="glyph" aria-hidden="true"><use href="#i-mark"/></svg></span>
-                <button class="tab-btn active" data-tab="friends"><svg class="glyph" aria-hidden="true"><use href="#i-friends"/></svg><span data-i18n="Друзья">Друзья</span></button>
-                <button class="tab-btn" data-tab="groups"><svg class="glyph" aria-hidden="true"><use href="#i-groups"/></svg><span data-i18n="Группы">Группы</span></button>
-                <button class="tab-btn" data-tab="search"><svg class="glyph" aria-hidden="true"><use href="#i-search"/></svg><span data-i18n="Поиск">Поиск</span></button>
-                <button class="tab-btn" data-tab="channels"><svg class="glyph" aria-hidden="true"><use href="#i-channels"/></svg>Каналы</button>
-                <button class="tab-btn" data-tab="requests"><svg class="glyph" aria-hidden="true"><use href="#i-requests"/></svg>Запросы <span id="requestsBadge" style="display:none; background:#ef4444; color:#fff; font-size:10px; font-weight:700; padding:1px 5px; border-radius:10px; vertical-align:middle; margin-left:2px;"></span></button>
-                <button class="rail-settings" onclick="openSettingsPanel()"><svg class="glyph" aria-hidden="true"><use href="#i-settings"/></svg>Настройки</button>
+                <span class="rail-logo" aria-label="Mesht" role="img"><svg class="glyph" viewBox="0 0 32 32" aria-hidden="true"><use href="#ed-fold"/></svg></span>
+                <button class="tab-btn active" data-tab="friends"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5h15v10H9l-4.5 3V15.5H3z"/><path d="M8 3h13v9"/></svg><span data-i18n="Друзья">Друзья</span></button>
+                <button class="tab-btn" data-tab="groups"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9.5h14v10H3zM6 6.5h14v10m-11-13h12v10"/><path d="m3.5 10 6.2 4.5 6.8-4.5"/></svg><span data-i18n="Группы">Группы</span></button>
+                <button class="tab-btn" data-tab="search"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.25" cy="10.25" r="6.8"/><path d="m15.4 15.4 5.4 5.4"/></svg><span data-i18n="Поиск">Поиск</span></button>
+                <button class="tab-btn" data-tab="channels"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 9 7 1 11-6v15l-11-6-7 1zm7 4 2.5 7H9l-2-6"/></svg>Каналы</button>
+                <button class="tab-btn" data-tab="requests"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.3 13.5 6 5h12l2.7 8.5v5h-17.4z"/><path d="M3.8 13.5h5.1l1.5 2h3.2l1.5-2h5.1"/></svg>Запросы <span id="requestsBadge" style="display:none; background:#ef4444; color:#fff; font-size:10px; font-weight:700; padding:1px 5px; border-radius:10px; vertical-align:middle; margin-left:2px;"></span></button>
+                <button class="rail-settings" onclick="openSettingsPanel()"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h4m4 0h8M4 12h10m4 0h2M4 17.5h2m4 0h10"/><circle cx="10" cy="6.5" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="17.5" r="2"/></svg>Настройки</button>
             </nav>
 
             <!-- Друзья -->
             <div class="tab-content active" id="friends-tab">
                 <label class="chat-filter">
-                    <svg class="glyph" aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="sidebarSearch" aria-label="Поиск по чатам" placeholder="Поиск по чатам" oninput="onSidebarSearch(this.value)">
+                    <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.25" cy="10.25" r="6.8"/><path d="m15.4 15.4 5.4 5.4"/></svg><input type="search" id="sidebarSearch" aria-label="Поиск по чатам" placeholder="Поиск по чатам" oninput="onSidebarSearch(this.value)">
                 </label>
-                <button class="saved-shortcut" onclick="openFavorites()"><svg class="glyph" aria-hidden="true"><use href="#i-saved"/></svg>Избранное</button>
+                <button class="saved-shortcut" onclick="openFavorites()"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h13v17l-6.5-4-6.5 4z"/><path d="M9 8h5"/></svg>Избранное</button>
                 <div class="section-rule micro">Друзья <span id="friendCount"></span></div>
                 <div id="friendsList"></div>
                 <p id="noMatches" class="empty-hint" hidden>Чаты не найдены</p>
@@ -317,7 +319,7 @@
                         </svg>
                         ROOM
                     </button>
-                    <button class="chat-call-btn" id="quickCall" hidden onclick="startCall(currentChat)" title="Позвонить"><svg class="glyph" aria-hidden="true"><use href="#i-call"/></svg></button>
+                    <button class="chat-call-btn" id="quickCall" hidden onclick="startCall(currentChat)" title="Позвонить"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h3l2 5-2.5 2.5a15 15 0 0 0 6 6L16 14l5 2v3c0 1.5-1 2-2.5 2A17 17 0 0 1 3 5.5C3 4 3.5 3 5 3Z"/></svg></button>
                     <div class="chat-menu-wrap" id="groupMenuWrap" style="display:none; position:relative;">
                         <button class="chat-call-btn" onclick="toggleGroupMenu()" title="Действия">
                             <svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
@@ -353,11 +355,12 @@
                 </div>
             </div>
             <div class="no-chat-selected" id="noChatSelected">
-                <div class="no-chat-inner">
-                    <div class="no-chat-logo"><svg class="wave" aria-hidden="true" viewBox="0 0 700 340"><use href="#signal"/></svg></div>
-                    <h2 class="no-chat-title">Выберите чат</h2>
-                    <p class="no-chat-sub">Или найдите человека по нику</p>
-                    <button class="primary-btn" onclick="findPeople()"><svg class="glyph" aria-hidden="true"><use href="#i-search"/></svg>Найти собеседника</button>
+                <div class="no-chat-inner ed-desk">
+                    <div class="ed-desk-index"><span data-mesht-ru="Бюро переписки" data-mesht-en="Correspondence bureau">Бюро переписки</span><span class="ed-edition-label"></span></div>
+                    <div class="ed-desk-plate" aria-hidden="true"><span class="ed-reg ed-reg-a"></span><span class="ed-reg ed-reg-b"></span></div>
+                    <div class="ed-desk-copy"><h2 class="no-chat-title" data-mesht-ru="Кому напишем?" data-mesht-en="Who’s it for?">Кому напишем?</h2>
+                    <p class="no-chat-sub" data-mesht-ru="Выберите диалог в списке или найдите человека по нику." data-mesht-en="Open a conversation from the list or find someone by username.">Выберите диалог в списке или найдите человека по нику.</p>
+                    <button class="primary-btn" onclick="findPeople()"><span data-mesht-ru="Найти собеседника" data-mesht-en="Find someone">Найти собеседника</span><svg class="glyph" aria-hidden="true"><use href="#i-arrow"/></svg></button></div>
                 </div>
             </div>
             <div class="messages" id="messages"></div>
@@ -732,22 +735,29 @@
     <!-- Панель настроек (TG-стиль) -->
 <div id="settingsPanel" role="dialog" aria-modal="true" aria-label="Настройки" class="settings-overlay" style="display:none;">
     <div class="settings-overlay-inner">
-        <div class="settings-overlay-header">
-            <button onclick="closeSettingsPanel()" class="settings-back-btn" aria-label="Закрыть настройки">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
-            </button>
-            <span data-mesht-ru="Настройки" data-mesht-en="Settings">Настройки</span>
-        </div>
-        <!-- Профиль -->
-        <div class="settings-profile-block"><svg class="wave" aria-hidden="true" viewBox="0 0 700 340"><use href="#signal"/></svg>
-            <button type="button" class="settings-profile-avatar" id="settingsAvatar" aria-label="Изменить аватар" title="Изменить аватар" onclick="openOpAvatarPicker()">😀</button>
-            <div class="settings-profile-info">
-                <div class="micro">Профиль</div>
-                <div class="settings-profile-name" id="settingsUsername">...</div>
+        <header class="settings-overlay-header">
+            <button type="button" onclick="closeSettingsPanel()" class="settings-back-btn" aria-label="Закрыть настройки"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" width="21" height="21" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg></button>
+            <span class="ed-registry-mark" aria-hidden="true">Mesht.</span>
+            <button type="button" class="ed-index-shortcut" id="settingsToIndex" aria-controls="settingsIndex"><span data-mesht-ru="Разделы" data-mesht-en="Index">Разделы</span><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" aria-hidden="true" width="15" height="15"><path d="M3 4h3m2 0h9M3 10h3m2 0h7M3 16h3m2 0h9"/></svg></button>
+        </header>
+        <div class="ed-directory-cover">
+            <span class="ed-rubric" data-mesht-ru="Бюро переписки" data-mesht-en="Correspondence bureau">Бюро переписки</span>
+            <h1 data-mesht-ru="Настройки" data-mesht-en="Settings">Настройки</h1>
+            <div class="settings-profile-block">
+                <button type="button" class="settings-profile-avatar" id="settingsAvatar" aria-label="Изменить аватар" title="Изменить аватар" onclick="openOpAvatarPicker()">😀</button>
+                <div class="settings-profile-info"><div class="micro" data-mesht-ru="Мой профиль" data-mesht-en="My profile">Мой профиль</div><div class="settings-profile-name" id="settingsUsername">…</div></div>
             </div>
+            <div class="ed-cover-object" aria-hidden="true"></div>
         </div>
         <div class="settings-overlay-content mesht-settings-content">
-            <nav class="mesht-settings-nav" aria-label="Разделы настроек"><button type="button" data-settings-target="settingsAccount"><span data-mesht-ru="Аккаунт" data-mesht-en="Account">Аккаунт</span></button><button type="button" data-settings-target="settingsAppearance"><span data-mesht-ru="Стиль" data-mesht-en="Style">Стиль</span></button><button type="button" data-settings-target="settingsNotifications"><span data-mesht-ru="Звук и сигналы" data-mesht-en="Alerts">Звук и сигналы</span></button><button type="button" data-settings-target="settingsChat"><span data-mesht-ru="Чаты" data-mesht-en="Chats">Чаты</span></button><button type="button" data-settings-target="settingsStorage"><span data-mesht-ru="Память" data-mesht-en="Storage">Память</span></button></nav>
+            <nav class="mesht-settings-nav" id="settingsIndex" aria-label="Разделы настроек" tabindex="-1">
+                <span class="ed-rubric" data-mesht-ru="Оглавление" data-mesht-en="Contents">Оглавление</span>
+                <button type="button" data-settings-target="settingsAccount"><span class="ed-index-number" aria-hidden="true">01</span><span data-mesht-ru="Аккаунт" data-mesht-en="Account">Аккаунт</span><svg class="ed-index-stroke" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" width="13" height="13"><path d="M3 12 12 3m-7 0h7v7"/></svg></button>
+                <button type="button" data-settings-target="settingsAppearance"><span class="ed-index-number" aria-hidden="true">02</span><span data-mesht-ru="Оформление" data-mesht-en="Appearance">Оформление</span><svg class="ed-index-stroke" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" width="13" height="13"><path d="M3 12 12 3m-7 0h7v7"/></svg></button>
+                <button type="button" data-settings-target="settingsNotifications"><span class="ed-index-number" aria-hidden="true">03</span><span data-mesht-ru="Уведомления" data-mesht-en="Notifications">Уведомления</span><svg class="ed-index-stroke" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" width="13" height="13"><path d="M3 12 12 3m-7 0h7v7"/></svg></button>
+                <button type="button" data-settings-target="settingsChat"><span class="ed-index-number" aria-hidden="true">04</span><span data-mesht-ru="Чаты" data-mesht-en="Chats">Чаты</span><svg class="ed-index-stroke" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" width="13" height="13"><path d="M3 12 12 3m-7 0h7v7"/></svg></button>
+                <button type="button" data-settings-target="settingsStorage"><span class="ed-index-number" aria-hidden="true">05</span><span data-mesht-ru="Память" data-mesht-en="Storage">Память</span><svg class="ed-index-stroke" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" width="13" height="13"><path d="M3 12 12 3m-7 0h7v7"/></svg></button>
+            </nav>
             <div class="mesht-settings-sections">
                 <section class="mesht-settings-section" aria-labelledby="settingsAccountTitle" id="settingsAccount">
 <div class="mesht-settings-heading"><span class="mesht-settings-num" aria-hidden="true">01</span><div><h2 data-mesht-ru="Аккаунт" data-mesht-en="Account" id="settingsAccountTitle" tabindex="-1">Аккаунт</h2><p data-mesht-ru="Личные данные, пароль и устройства." data-mesht-en="Personal details, password and devices.">Личные данные, пароль и устройства.</p></div></div>
@@ -887,8 +897,9 @@
     <link rel="stylesheet" href="/account-sessions.css?v=1">
     <script src="/account-sessions.js?v=1"></script>
     <script src="/socket.io/socket.io.js"></script>
-    <link rel="stylesheet" href="/room.css?v=1">
+    <link rel="stylesheet" href="/room.css?v=edition16">
     <link rel="stylesheet" href="/room-scene.css?v=1">
+    <link rel="stylesheet" href="/mesht-edition-studio.css?v=1">
     <dialog id="meshtRoom" aria-labelledby="roomHeading">
         <header class="room-top">
             <div class="room-brand"><span>ROOM</span><i></i><span id="roomNumber">01</span></div>
@@ -900,9 +911,9 @@
             <div id="roomStatus" role="status" aria-live="polite"></div>
         </div>
     </dialog>
-    <script src="/room-scene.js?v=2"></script>
+    <script src="/room-scene.js?v=edition16"></script>
     <script src="/room-session.js?v=2"></script>
-    <script src="/room.js?v=2"></script>
+    <script src="/room.js?v=edition16"></script>
     <script src="script.js?v=room1"></script>
     <script>
     // Инициализация пикера аватара для группы
@@ -1094,6 +1105,7 @@
 <!-- User Profile Modal -->
 <div id="userProfileModal" class="mp-dialog" role="dialog" aria-modal="true" aria-labelledby="upDisplayName" style="display:none;position:fixed;inset:0;z-index:3000;background:rgba(0,0,0,0.7);align-items:center;justify-content:center;" onclick="if(event.target===this)closeUserProfile()">
     <div id="userProfileCard" class="mp-profile" style="width:340px;max-width:92vw;max-height:88vh;border-radius:20px;overflow:hidden;display:flex;flex-direction:column;background:var(--glass-sidebar);border:1px solid var(--border);transform:scale(0.94);opacity:0;transition:transform 0.22s cubic-bezier(0.34,1.1,0.64,1),opacity 0.18s ease;">
+        <div class="ed-card-imprint"><span class="ed-card-press" aria-hidden="true">Mesht.</span><span data-mesht-ru="Карточка собеседника" data-mesht-en="Correspondent card">Карточка собеседника</span></div>
         <div id="upBanner" class="mp-banner">
             <button type="button" class="mp-banner-action mp-profile-close" aria-label="Закрыть профиль" onclick="closeUserProfile()">✕</button>
             <div style="position:absolute;bottom:-38px;left:20px;z-index:2;">
@@ -1120,6 +1132,7 @@
 <!-- Own Profile Modal -->
 <div id="ownProfileModal" class="mp-dialog" role="dialog" aria-modal="true" aria-labelledby="opDisplayName" style="display:none;position:fixed;inset:0;z-index:3000;background:rgba(0,0,0,0.7);align-items:center;justify-content:center;" onclick="if(event.target===this)closeOwnProfile()">
     <div id="ownProfileCard" class="mp-profile" style="width:360px;max-width:92vw;max-height:90vh;border-radius:20px;overflow:hidden;display:flex;flex-direction:column;background:var(--glass-sidebar);border:1px solid var(--border);transform:scale(0.94);opacity:0;transition:transform 0.22s cubic-bezier(0.34,1.1,0.64,1),opacity 0.18s ease;">
+        <div class="ed-card-imprint"><span class="ed-card-press" aria-hidden="true">Mesht.</span><span data-mesht-ru="Личная карточка" data-mesht-en="Personal card">Личная карточка</span></div>
         <!-- Banner -->
         <div id="opBanner" class="mp-banner">
             <button type="button" class="mp-banner-action mp-profile-close" aria-label="Закрыть профиль" onclick="closeOwnProfile()">✕</button>
@@ -1199,12 +1212,13 @@
   <div id="bpWrap">
     <header class="bp-header">
       <div>
-        <p class="bp-kicker">Профиль / Обложка</p>
+        <p class="bp-kicker" data-mesht-ru="Мастерская / Обложки" data-mesht-en="Atelier / Covers">Мастерская / Обложки</p>
         <h2 id="bpTitle">Редактор баннера</h2>
       </div>
       <button type="button" class="bp-close" onclick="closeBannerPaint()" aria-label="Закрыть редактор баннера">✕</button>
     </header>
     <div class="bp-body">
+      <div class="ed-bp-proof"><span class="ed-rubric" data-mesht-ru="Пробный оттиск" data-mesht-en="Proof sheet">Пробный оттиск</span><span aria-hidden="true">4 : 1</span></div>
       <div id="bpCanvasWrap">
         <canvas id="bpCanvas" width="544" height="136" aria-label="Холст баннера"></canvas>
         <span id="bpCursorPreview" aria-hidden="true"></span>

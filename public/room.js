@@ -133,6 +133,7 @@
         function page(name, withStage = false) {
             stop();
             mode = name;
+            view.dataset.page = name;
             panel.replaceChildren();
             stage.hidden = !withStage;
             presenceLine.hidden = !withStage || !active();
@@ -178,13 +179,15 @@
             page('home',true);
             const add = button(tr('＋ Добавить','＋ Add'), catalogue, 'room-primary');
             const list = button('', inventory);
-            panel.append(row(add,list), paragraph(''), button(tr('Выйти и удалить комнату','Leave and delete room'), () => confirm(true),'room-quiet'));
+            const desk = make('div','room-desk-heading');
+            desk.append(make('p','room-kicker',tr('Личное пространство','Private space')), make('h3','',tr('Наша комната','Our room')));
+            panel.append(desk,row(add,list), paragraph(''), button(tr('Выйти и удалить комнату','Leave and delete room'), () => confirm(true),'room-quiet'));
             syncHome();
             if (fromPanel) (add.disabled ? list : add).focus({preventScroll:true});
         }
         // Peer updates must not steal focus or reset the reader's scroll.
         function syncHome() {
-            const [add,list] = panel.firstElementChild.children;
+            const [add,list] = panel.querySelector('.room-actions').children;
             const focused = document.activeElement;
             add.disabled = state.items.length >= 25;
             list.disabled = !state.items.length;
@@ -423,6 +426,10 @@
                 scene = window.MeshtRoomScene.mount(stage, {
                     select:id => { if (active() && !saving) inspect(id); },move
                 });
+                const tag = make('div','room-legend');
+                tag.setAttribute('aria-hidden','true');
+                tag.append(make('span','',tr('Макет · 01','Study · 01')),make('span','','5 × 5'));
+                stage.append(tag);
             }
             const oldItem = selected();
             state = next;

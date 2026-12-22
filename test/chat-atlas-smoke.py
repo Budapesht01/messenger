@@ -45,7 +45,11 @@ def checks(browser,base,pw,width):
             assert p.locator('#messages').evaluate("e => getComputedStyle(e).animationName")=='none'
         def choose_theme(i):
             card=s.locator(f'#themeGrid button[data-theme="{i}"]')
-            if not card.is_visible():s.locator('#themeGrid summary').click()
+            # A closed <details> can briefly report a laid-out child in Chromium.
+            legacy = s.locator('#themeGrid details')
+            if i in ids[5:] and not legacy.evaluate('e => e.open'):
+                legacy.locator('summary').click()
+                expect(legacy).to_have_attribute('open','')
             card.click()
             assert p.evaluate("document.documentElement.dataset.theme")==i
         for i in ids:

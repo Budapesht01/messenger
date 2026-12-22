@@ -1,4 +1,4 @@
-/* Mesht ROOM — orthographic paper theatre. Draw only when the view changes. */
+/* Mesht ROOM — orthographic architectural maquette. Draw only when the view changes. */
 (() => {
   'use strict';
   function mount(el, {select, move}) {
@@ -9,14 +9,16 @@
       ? 'Room. Tap or drag an object. Swipe the background to rotate the room.'
       : 'Комната. Коснитесь предмета или перетащите его. Проведите по фону, чтобы повернуть комнату.');
     el.replaceChildren(canvas);
-    const c = canvas.getContext('2d');
+    const main = canvas.getContext('2d');
+    let c = main;
+    const tokens = new Map(); let tokenSpace = '', pixels = 1;
     const photos = new Map();
     const tau = 2 * Math.PI;
     const elevation = .52, vertical = Math.sqrt(1 - elevation ** 2);
     let angle = Math.PI / 4, u, v, scale, ox, oy;
     let items = [], selectedId, meHere, peerHere, hits = [];
     let gesture, frame, closed = false;
-    let paper, ink, accent, line, muted, wood, timber, shade, red, wheat, dark;
+    let accent, shade;
     const white = '#fff8db', black = '#22161c';
 
     function mix(a, b, t) {
@@ -32,17 +34,8 @@
         c.fillStyle = css.getPropertyValue('--room-' + name).trim();
         return /^#[a-f0-9]{6}$/i.test(c.fillStyle) ? c.fillStyle : fallback;
       }
-      paper = color('paper', '#fffaf0');
-      ink = color('ink', '#33271c');
       accent = color('accent', '#8d2b35');
-      muted = color('muted', '#6d5946');
-      line = color('line', '#c8b699');
-      dark = parseInt(paper.slice(1,3),16) < 120;
-      wood = mix(paper, '#c1824c', dark ? .36 : .52);
-      timber = mix(wood, black, dark ? .26 : .48);
-      shade = mix(timber, black, .65);
-      wheat = mix(white, '#df9744', .59);
-      red = mix(accent, '#973239', dark ? .38 : .18);
+      shade = color('ink', '#33271c');
     }
 
     // Local units are floor cells. Positive Z points up, X and Y approach the camera.
@@ -100,247 +93,394 @@
       c.restore();
     }
 
-    // Curved paper cutout and recessed sash on the left wall.
+    // ROOM is a physical scale model: a raked cylinder forms the cast brass
+    // window reveal, a relief print sits on the second wall, and the plinth
+    // is made of stacked mount board. None of the art requires a network fetch.
+    let stock, plaster, oak, iron, brass, glaze, moss, ground, sky, horizon, themeId;
+    function materials() {
+      themeId = document.documentElement.dataset.theme || 'paper';
+      // independent pigments for the physical model (not the surrounding UI)
+      const palettes = pigments;
+      [stock,plaster,oak,iron,brass,glaze,moss,ground,sky,horizon] = palettes[themeId] || palettes.paper;
+    }
+    const pigments = {
+        paper:      ['#f3e8ce','#d7bea0','#b88e66','#413b35','#b48b55','#8e4045','#65785c','#e7d8ba','#bfd2cb','#bba073'],
+        manuscript: ['#ebe7ce','#d2d3b5','#a99d76','#2d3831','#b49463','#a44631','#69816d','#dfdbc1','#d0dbd1','#698b87'],
+        archive:    ['#aaa9a1','#797b77','#6b6d6a','#252728','#a9aaa4','#434846','#707973','#9c9b95','#a3acaa','#646d6d'],
+        cyanotype:  ['#a7c3ca','#6a92a4','#547382','#19384b','#cca96f','#446884','#759c9f','#8ba9ae','#9cced9','#47758e'],
+        binding:    ['#c5c6a9','#939b82','#877a55','#383f36','#bca371','#725246','#70816b','#b0af92','#a9baaf','#758776'],
+        dark:       ['#b2a7a5','#86787c','#817073','#3a323d','#c1aa84','#694b65','#718579','#a69b96','#b5b1c6','#746677'],
+        light:      ['#e8e4d8','#c2c3b9','#a39b85','#3c4248','#af9975','#596e80','#728e83','#dedcd0','#bdd3db','#839999'],
+        aurora:     ['#b3c2c5','#829a9f','#6c8081','#29394a','#bcb58a','#655f87','#658a7f','#a5b9b8','#b2c7d7','#6d8398'],
+        ember:      ['#e8cbb7','#c49d86','#a87e66','#4b3935','#c2976a','#a75035','#7b8a69','#d2b69c','#e7b5a0','#b17868'],
+        forest:     ['#c8d3ae','#9baa8f','#858b6b','#34473c','#baac75','#70805d','#678471','#b3c29d','#b7d4be','#789886'],
+        rose:       ['#e4cad0','#c8a9b5','#a6848b','#4a3947','#b99782','#974c64','#899387','#d6bcc0','#dec2cb','#ae8695']
+    };
+    function grad(x0,y0,x1,y1,stops) {
+      const g = c.createLinearGradient(x0,y0,x1,y1);
+      for (const [t,color] of stops) g.addColorStop(t,color);
+      return g;
+    }
+    function stroke(points,color,w=.014) { path(points,null,color,w); }
+    function poly(points,fill) { path(points,fill); }
+    function gridLine(a,b,color,w=.015) { stroke([project(...a),project(...b)],color,w); }
+    function hand(x) { return (Math.sin(x*651.132+4.543)*347.893)%1; }
+
+    // Crescent bevels and a deep sash, drawn in wall-local coordinates.
     function windowView() {
-      function arch() {
-        c.beginPath();
-        c.arc(2.4,1.24,1.1,Math.PI,tau);
-        c.lineTo(3.5,2);
-        c.lineTo(1.3,2);
-        c.closePath();
+      const cx=2.48, cy=1.38, r=1.06;
+      const patina=mix(brass,iron,.42);
+      oval(cx+.035,cy+.075,r+.15,r+.15,'#201e2733');
+      oval(cx,cy,r+.12,r+.12,grad(1.3,0,3.8,2.5,[[0,stock],[.28,brass],[.52,patina],[.8,brass],[1,iron]]));
+      oval(cx,cy,r+.07,r+.07,grad(1,0,3,2,[[0,iron],[.48,patina],[1,stock]]));
+      c.save(); c.beginPath(); c.arc(cx,cy,r,0,tau); c.clip();
+      const left=cx-r,top=cy-r;
+      rect(left,top,2*r,2*r,grad(0,top,0,cy+r,[[0,mix(sky,iron,.22)],[.7,sky],[1,stock]]));
+      oval(cx+.48,cy-.29,.245,.245,mix(stock,'#fff5d9',.7));
+      const mountain = themeId==='manuscript'||themeId==='binding'||themeId==='forest';
+      if (mountain) {
+        for(let band=0;band<3;band++) {
+          const points=[[left-.1,2.7]];
+          for(let i=0;i<=30;i++) {
+            const x=left-.1+i*.083;
+            const y=cy+.12+band*.22+.28*Math.sin(i*.22+band*2.7)+.09*Math.sin(i*.68+band*3)+.04*hand(i);
+            points.push([x,y]);
+          }
+          points.push([cx+r+.2,2.7]); poly(points,mix(horizon,stock,.54-.22*band));
+        }
+      } else {
+        // Etched harbor with three distinct planes; Archive is its silver-gelatin edition.
+        rect(left,cy+.30,2*r,.93,mix(sky,stock,.36));
+        for (let i=0;i<18;i++) {
+          const x=left-.05+i*.13, h=.1+Math.abs(hand(i))*.19;
+          rect(x,cy+.31-h,.127,h,mix(horizon,stock,.27));
+          poly([[x-.012,cy+.31-h],[x+.07,cy+.26-h],[x+.14,cy+.31-h]],mix(horizon,stock,.18));
+        }
+        // Lithographed arch bridge, six cut-out spans.
+        rect(left,cy+.47,2*r,.09,mix(horizon,iron,.2));
+        for(let i=0;i<8;i++) {
+          const x=left+i*.33;
+          rect(x,cy+.51,.047,.18,horizon);
+          c.beginPath(); c.arc(x+.18,cy+.67,.145,Math.PI,tau); finish(null,horizon,.035);
+        }
+        for(let j=0;j<20;j++) {
+          const x=left+Math.abs(hand(j+13))*2, y=cy+.7+j%6*.05;
+          rect(x,y,.11+Math.abs(hand(j+5))*.16,.012,mix(sky,'#ffffe8',.52));
+        }
       }
-      arch();
-      finish(null,timber,.22);
-      c.save();
-      c.clip();
-      const sky = c.createLinearGradient(0,.15,0,1.92);
-      sky.addColorStop(0, dark ? '#1e2844' : '#81b5be');
-      sky.addColorStop(1, dark ? '#c77a77' : '#ffe7b5');
-      rect(1.3,.14,2.2,1.9,sky);
-      light(2.84,.93,.6,'#ffe7a7b0');
-      oval(2.84,.93,.22,.22,white);
-      for (let i=0;i<13;i++) oval(1.45+i*.17,.42+(i*19%11)*.065,.017,.017,white);
-      path([[1.25,1.45],[1.84,.93],[2.5,1.42],[3.25,1.15],[3.6,1.45],[3.6,2],[1.25,2]],dark?'#634e74':'#99b1a2');
-      path([[1.25,1.52],[2,1.72],[2.35,1.45],[3.6,1.2],[3.6,2],[1.25,2]],dark?'#454065':'#729083');
-      for (let i=0;i<13;i++) {
-        const x=1.31+i*.18;
-        path([[x-.21,2],[x,1.25+(i*17%7)*.09],[x+.21,2]],dark?'#2f3448':'#3e665c');
-      }
-      rect(2.365,.08,.07,2,timber);
-      rect(1.3,1.17,2.2,.06,timber);
+      // Barrel shadow falls into rather than on top of the circular aperture.
+      const recess=c.createRadialGradient(cx+.03,cy+.07,.75,cx,cy,1.08);
+      recess.addColorStop(0,'#1e2c3100'); recess.addColorStop(.79,'#1e2c3100'); recess.addColorStop(1,'#1e262b66');
+      oval(cx,cy,r,r,recess);
       c.restore();
-      arch();
-      finish(null,wood,.058);
-      rect(1.08,1.98,2.64,.15,timber);
-      rect(1.08,1.98,2.64,.05,wood);
-      if (meHere) cat(1.98,'#352932',false);
-      if (peerHere) cat(2.84,'#bd5e32',true);
-    }
-
-    function shelf() {
-      // Gilt frame, print and pocket sun.
-      rect(2.91,.37,1.48,1.79,timber);
-      rect(2.97,.43,1.36,1.67,wheat);
-      rect(3,.46,1.3,1.61,white);
-      rect(3.12,.58,1.06,1.37,mix(wood,accent,.5));
-      oval(3.66,1.04,.29,.29,'#ffde8a');
-      path([[3.12,1.5],[3.45,1.25],[4.18,1.74],[4.18,1.95],[3.12,1.95]],red);
-      path([[3.12,1.84],[4.18,1.27],[4.18,1.95],[3.12,1.95]],shade);
-      rect(.41,1.68,2,.19,'#29182533');
-      rect(.41,1.62,2,.13,timber);
-      rect(.41,1.62,2,.048,wood);
-      [red, '#517061', wood, muted, wheat, accent].forEach((fill,i) => {
-        const h = .46 + .08 * (i*3%5), x = .56+i*.145;
-        rect(x,1.62-h,.135,h,fill);
-        rect(x,1.7-h,.135,.026,white);
-        rect(x,1.53,.135,.026,white);
-      });
-      path([[1.7,1.23],[2.21,1.23],[2.14,1.62],[1.78,1.62]],'#bb6849');
-      rect(1.66,1.2,.59,.09,'#f1bc8a');
-      for (let i=0;i<13;i++) {
-        const x = 1.94+Math.sin(i*7)*.37, y=1.09-Math.cos(i*7)*.22;
-        oval(x,y,.135,.132,i%2 ? '#406355' : '#759464');
+      for(let j=0;j<8;j++) {
+        const a=tau*(j+.5)/8, x=cx+Math.cos(a)*(r+.095), y=cy+Math.sin(a)*(r+.095);
+        oval(x,y,.018,.018,patina); stroke([[x-.011,y-.007],[x+.011,y+.007]],stock,.008);
       }
-      for (let i=0;i<8;i++) oval(2.29+.065*Math.sin(i*4),1.3+i*.094,.088,.09,i%2 ? '#557248' : '#86995c');
+      // Cast sill supports the presence cats without pretending an empty room is occupied.
+      rect(1.18,2.57,2.64,.073,iron); rect(1.15,2.52,2.70,.06,brass);
+      if (meHere || peerHere) {
+        c.save(); c.translate(0,.54);
+        if(meHere) cat(1.98,mix(iron,'#130e11',.4),false);
+        if(peerHere) cat(2.84,themeId==='archive'?'#787971':'#b96c45',true);
+        c.restore();
+      }
     }
-
+    function printSpecimen() {
+      // Raised paper on a rag mount; a carved relief print uses a different
+      // composition for each of the core editions instead of a recolor.
+      c.save(); c.translate(.68,.27);
+      rect(.07,.08,2,1.93,'#30262b33');
+      rect(0,0,2,1.93,grad(0,0,2,1.93,[[0,stock],[.78,mix(stock,plaster,.42)],[1,plaster]]));
+      c.save(); c.beginPath(); c.rect(.16,.15,1.68,1.40); c.clip();
+      rect(.16,.15,1.68,1.4,mix(stock,plaster,.23));
+      if(themeId==='archive'||themeId==='cyanotype') {
+        const col=themeId==='archive'?iron:glaze;
+        rect(.16,.15,1.68,1.4,col);
+        for(let i=0;i<11;i++) stroke([[.19+i*.17,.15],[.19+i*.17,1.55]],mix(col,stock,.22),.008);
+        for(let i=0;i<8;i++) stroke([[.16,.19+i*.18],[1.84,.19+i*.18]],mix(col,stock,.22),.008);
+        c.save(); c.translate(1,.84); c.rotate(-.43);
+        for(let i=0;i<7;i++) oval(-.26+i*.085,0,.39,.61,null,mix(stock,brass,i*.06),.018);
+        stroke([[-.87,0],[.87,0]],stock,.022); c.restore();
+      } else if (themeId==='manuscript'||themeId==='forest'||themeId==='binding') {
+        stroke([[.29,1.61],[.64,1.07],[1.12,.60],[1.74,.22]],iron,.035);
+        for(let i=0;i<10;i++) {
+          const x=.38+i*.12,y=1.46-i*.13;
+          c.save(); c.translate(x,y); c.rotate(i%2?-.7:.72);
+          c.beginPath(); c.moveTo(0,0); c.quadraticCurveTo(-.12,-.16,0,-.38);
+          c.quadraticCurveTo(.12,-.13,0,0); finish(mix(moss,iron,i%3*.15)); c.restore();
+        }
+        rect(1.47,1.23,.20,.21,glaze); stroke([[1.50,1.39],[1.59,1.27],[1.61,1.39]],stock,.019);
+      } else {
+        for(let i=0;i<8;i++) {
+          const x=.64+i*.09, y=.57+i*.065;
+          c.beginPath(); c.arc(x,y,.36,Math.PI,0); c.lineTo(x+.36,1.8);
+          c.lineTo(x-.36,1.8); c.closePath(); finish(i%2?mix(glaze,stock,.30):glaze);
+        }
+        oval(1.54,.39,.19,.19,brass);
+      }
+      c.restore();
+      rect(.16,1.68,.64,.035,iron); rect(.16,1.75,.42,.015,iron);
+      for(let i=0;i<5;i++) rect(1.54+i*.045,1.68,.018,.08,iron);
+      c.restore();
+      // Real drawers, with slivers of daylight and brass thumb pulls.
+      for(let j=0;j<3;j++) {
+        const x=3+j*.43;
+        rect(x+.04,.33,.32,1.89,'#29282c29');
+        rect(x,.30,.32,1.88,grad(x,.30,x+.32,.30,[[0,stock],[.12,brass],[.26,oak],[1,mix(oak,iron,.22)]]));
+        for(let k=0;k<6;k++) {
+          const y=.38+k*.29;
+          rect(x+.05,y,.22,.20,mix(oak,plaster,k%3*.14));
+          rect(x+.09,y+.072,.13,.025,brass);
+        }
+      }
+    }
     function wall(left) {
       c.save();
-      const [x,y] = project(0,left?5:0,3);
+      const [x,y]=project(0,left?5:0,3);
       c.transform(left?v:u,(left?-u:v)*elevation,0,vertical,x,y);
-      const face = mix(paper,wood,left ? .38 : .13);
-      rect(0,0,5,3,face);
-      for(let i=0;i<25;i++) rect(i*.2,0,.065,3,dark?'#fff3c906':'#764b2a09');
-      rect(0,2.31,5,.65,mix(face,line,.41));
-      for(let i=0;i<8;i++) rect(.3+i*.625,2.31,.04,.69,mix(face,timber,.32));
-      rect(0,2.29,5,.078,wood);
-      rect(0,2.88,5,.12,timber);
-      rect(0,0,5,.076,timber);
-      rect(left?0:4.89,0,.11,3,timber);
-      if (left) windowView(); else shelf();
+      const face=left ? mix(plaster,oak,.26) : stock;
+      rect(0,0,5,3,grad(0,3,4,0,[[0,mix(face,iron,.17)],[.58,face],[1,mix(face,stock,.65)]]));
+      // Blind channels in a poured plaster shell; understated, directional grain.
+      for(let i=0;i<56;i++) {
+        const px=Math.abs(hand(i+154))*5, py=Math.abs(hand(i+61))*3;
+        rect(px,py,.012+Math.abs(hand(i+58))*.24,.009,'#fff9e516');
+      }
+      for(let i=1;i<6;i++) {
+        const xx=i*.84;
+        rect(xx,0,.012,3,'#2d282b17'); rect(xx+.014,0,.013,3,'#fffae827');
+      }
+      rect(0,2.87,5,.13,mix(oak,iron,.32));
+      rect(0,2.85,5,.025,mix(oak,stock,.3));
+      rect(0,0,5,.042,mix(face,stock,.8));
+      if(left) windowView(); else printSpecimen();
       c.restore();
     }
-
     function floor() {
-      c.save();
-      c.transform(u,v*elevation,-v,u*elevation,0,0);
-      // Parquet and woven rug.
-      for (let i=0;i<15;i++) {
-        const y = i/3;
-        rect(0,y,5,1/3,mix(wood,timber,.04*(i*7%5)));
-        rect(0,y,5,.013,timber);
-        for (let j=i%3*.72+.2;j<5;j+=2.16) rect(j,y,.015,1/3,timber);
-        for (let j=0;j<7;j++) rect(j*.72,y+.065+(j*13+i*5)%9*.022,.43,.01,'#fce4b33b');
+      c.save(); c.transform(u,v*elevation,-v,u*elevation,0,0);
+      // A set of wide terrazzo slabs. Deterministic chips avoid shimmer on drag.
+      rect(0,0,5,5,ground);
+      for(let i=0;i<5;i++)for(let j=0;j<5;j++) {
+        rect(i+.008,j+.008,.984,.984,mix(ground,plaster,.05*((i*2+j*3)%4)));
+        rect(i,j,.013,1,mix(ground,iron,.19));
+        rect(i,j,1,.013,mix(ground,iron,.21));
       }
-      for (let i=0;i<32;i++) rect(.63+i*.117,.62,.045,3.8,wheat);
-      const yarn = mix(timber,red,.8);
-      rect(.55,.75,3.9,3.5,yarn);
-      rect(.61,.81,3.78,3.38,wheat);
-      rect(.65,.85,3.7,3.3,yarn);
-      rect(.84,1.04,3.32,2.92,wood);
-      rect(.87,1.07,3.26,2.86,mix(red,timber,.39));
-      for (let i=0;i<20;i++) for (const y of [.94,4.06]) {
-        const x = .79+i*.18;
-        path([[x-.07,y],[x,y-.065],[x+.07,y],[x,y+.065]],wood);
+      for(let i=0;i<155;i++) {
+        const x=.035+Math.abs(hand(i+14))*4.93,y=.035+Math.abs(hand(i+411))*4.93,s=.01+.012*(i%3);
+        poly([[x-s,y],[x,y-s*.45],[x+s*.69,y+s*.5]],i%2?'#ffffff30':'#4c44341a');
       }
-      c.translate(2.5,2.5);
-      for (const r of [1.32,1.28,.97,.88,.29]) {
-        path([[-r,0],[0,-r],[r,0],[0,r],[-r,0]],null,r===.97 ? wheat : wood,.033);
+      // Floor inlay is bespoke for an edition, never an occupied cell.
+      for(const inset of [.21,.27]) {
+        const ink=inset===.21?mix(ground,brass,.72):mix(ground,brass,.42);
+        stroke([[inset,inset],[5-inset,inset],[5-inset,5-inset],[inset,5-inset],[inset,inset]],ink,.017);
       }
-      for (let i=0;i<8;i++) {
-        path([[0,.32],[.125,.48],[0,.66],[-.125,.48]],wood);
-        c.rotate(Math.PI/4);
-      }
-      c.restore();
-      c.save();
-      c.transform(u,v*elevation,-v,u*elevation,0,0);
-      if (!dark) {
-        for(const y of [1.54,2.47]) path([[0,y],[0,y+.87],[4.18,y-.4],[4.18,y-1.27]],'#ffefb532');
-      }
-      rect(0,0,.25,5,'#35242417');
-      rect(0,0,5,.15,'#35242417');
-      c.restore();
+      const insetShadow=grad(0,0,0,.73,[[0,'#25272c42'],[.30,'#25272c19'],[1,'#25272c00']]);
+      rect(0,0,5,.73,insetShadow);
+      rect(0,0,.73,5,grad(0,0,.73,0,[[0,'#29262c45'],[1,'#29262c00']]));
+      c.beginPath(); c.rect(0,0,5,5); c.clip();
+      c.save(); c.translate(1.45,2.49); c.transform(1.11,-.22,.25,.69,0,0);
+      c.scale(1.27,1.36);
+      const sun=themeId==='archive'?'#fbf8dc':'#fff0bf', projectedSun=c.createRadialGradient(-.04,-.05,.1,0,0,1.12);
+      projectedSun.addColorStop(0,sun+'7d'); projectedSun.addColorStop(.75,sun+'66');
+      projectedSun.addColorStop(.87,sun+'42'); projectedSun.addColorStop(1,sun+'00');
+      oval(0,0,1.12,1.12,projectedSun);
+      c.restore(); c.restore();
     }
-
     function interior() {
-      oval(...project(2.5,2.5,-.51),3.22,1.56,'#2d151717');
-      box(0,0,-.34,5,5,.16,timber);
-      box(0,0,-.18,5,5,.18,wood);
-      floor();
-      wall(true);
-      wall(false);
-      box(-.12,-.12,0,.2,.2,3.08,timber);
-      box(-.12,0,3,.2,5,.09,wood);
-      box(0,-.12,3,5,.2,.09,wood);
-      box(-.12,4.93,0,.2,.12,3,timber);
-      box(4.93,-.12,0,.12,.2,3,timber);
-      for(const left of [true,false]) {
-        const lights = [];
-        for(let i=0;i<=10;i++) {
-          const t = i/2;
-          const p = project(left ? .05 : t, left ? t : .05, 2.98-.3*Math.sin(t*Math.PI/5));
-          lights.push(p);
-        }
-        path(lights,null,shade,.016);
-        for(const [x,y] of lights.slice(1,-1)) {
-          light(x,y+.05,.21,'#ffd56aac');
-          oval(x,y+.05,.042,.055,'#fff6b8');
-        }
+      const [a,b]=project(2.5,2.5,-.4);
+      // Contact and penumbra; avoid large shadowBlur per pointer movement.
+      c.save(); c.translate(a+.07,b+.04); c.scale(1,.46);
+      const sh=c.createRadialGradient(0,0,1.22,0,0,3.52);
+      sh.addColorStop(0,'#1b20275e'); sh.addColorStop(.62,'#1b20272f'); sh.addColorStop(1,'#1b202700');
+      oval(0,0,3.52,3.52,sh); c.restore();
+      box(0,0,-.36,5,5,.11,iron);
+      box(0,0,-.25,5,5,.034,brass);
+      box(0,0,-.216,5,5,.215,mix(stock,oak,.54));
+      // Machined laminate front edge, with registration grooves.
+      for(let i=0;i<6;i++) {
+        const z=-.04-i*.029;
+        gridLine([0,5,z],[5,5,z],mix(oak,iron,.24),.009);
+        gridLine([5,0,z],[5,5,z],mix(oak,stock,.14),.008);
+      }
+      floor(); wall(true); wall(false);
+      box(-.09,-.09,0,.095,.095,3.05,mix(oak,stock,.38));
+      box(-.105,-.105,2.99,.115,5.1,.07,stock);
+      box(-.105,-.105,2.99,5.1,.115,.07,stock);
+      // Exposed honeycomb/wood cross sections at the open edges.
+      box(-.105,4.96,0,.132,.052,3.04,plaster);
+      box(4.96,-.105,0,.052,.132,3.04,plaster);
+      for(let i=0;i<15;i++) {
+        gridLine([-.082,5.015,i*.208],[.022,5.015,i*.208],oak,.012);
+        gridLine([5.015,-.09,i*.208],[5.015,.022,i*.208],oak,.013);
       }
     }
-
+    // Stack turned profiles around a shared Z axis. Only the near (visible)
+    // hemisphere is filled, lit from the left with a restrained metal highlight.
+    function turned(x,y,profile,col,metal=false) {
+      const n=18, start=Math.atan2(u,v)-Math.PI/2;
+      for(let j=1;j<profile.length;j++) {
+        const [z0,r0]=profile[j-1],[z1,r1]=profile[j];
+        for(let i=0;i<n;i++) {
+          const a=start+Math.PI*i/n, b=start+Math.PI*(i+1)/n;
+          const p=(ang,z,r)=>project(x+r*Math.cos(ang),y+r*Math.sin(ang),z);
+          const f=i/n, shadow=.10+.31*f;
+          let shade=mix(col,iron,shadow);
+          if(metal) shade=mix(shade,stock,.56*Math.exp(-((f-.25)**2)/.012));
+          else shade=mix(shade,stock,.16*(1-f));
+          poly([p(a,z0,r0),p(b,z0,r0),p(b,z1,r1),p(a,z1,r1)],shade);
+        }
+      }
+      const [z,r]=profile[profile.length-1], [sx,sy]=project(x,y,z);
+      oval(sx,sy,r,r*elevation,mix(col,stock,.28));
+    }
     function chair(x,y) {
-      for (const dx of [-.29,.29]) for(const dy of [-.29,.29]) box(x+dx,y+dy,0,.09,.09,.25,timber);
-      box(x-.41,y-.34,.18,.82,.72,.24,red);
-      box(x-.4,y-.38,.35,.8,.2,.64,mix(red,white,.17));
-      box(x-.31,y-.17,.41,.62,.55,.13,mix(red,white,.28));
-      for (const dx of [-.41,.25]) box(x+dx,y-.22,.35,.16,.63,.3,mix(red,white,.09));
-      box(x-.22,y-.16,.52,.36,.15,.32,wheat);
+      const cloth = themeId==='archive'?mix(iron,stock,.35):glaze;
+      for(const dx of [-.31,.27])for(const dy of [-.27,.28])
+        turned(x+dx,y+dy,[[0,.037],[.29,.047]],oak);
+      box(x-.37,y-.31,.21,.76,.62,.06,mix(brass,iron,.28));
+      box(x-.37,y-.31,.27,.76,.62,.17,cloth);
+      box(x-.34,y-.28,.43,.70,.58,.057,mix(cloth,stock,.17));
+      // A sloping bent-plywood and linen back, separately drawn near/far lips.
+      for(const dx of [-.27,.27]) gridLine([x+dx,y-.19,.28],[x+dx,y-.39,.87],oak,.051);
+      const points=[[x-.37,y-.27,.48],[x+.37,y-.27,.48],[x+.37,y-.42,.92],[x-.37,y-.42,.92]];
+      poly(points.map(p=>project(...p)),mix(cloth,stock,.29));
+      gridLine([x-.36,y-.42,.92],[x+.36,y-.42,.92],mix(oak,stock,.3),.038);
+      for(let i=0;i<8;i++) {
+        const h=i*.046;
+        gridLine([x-.335,y-.282-h*.35,.51+h],[x+.33,y-.282-h*.35,.51+h],mix(cloth,stock,.22),.013);
+      }
+      for(const dx of [-.385,.37]) {
+        turned(x+dx,y+.20,[[.28,.022],[.58,.024]],brass,true);
+        box(x+dx-.029,y-.26,.57,.065,.54,.04,oak);
+      }
     }
-
     function present(x,y) {
-      box(x-.33,y-.33,0,.66,.66,.55,red);
-      box(x-.37,y-.37,.51,.74,.74,.14,mix(red,white,.18));
-      for (const front of [true,false]) {
-        const ribbon = (s,z) => front ? project(x+s,y+.33,z) : project(x+.33,y+s,z);
-        path([ribbon(-.062,0),ribbon(.062,0),ribbon(.062,.51),ribbon(-.062,.51)],
-          front ? wheat : mix(wheat,timber,.32));
-        const [w,d] = front ? [.124,.75] : [.75,.124];
-        box(x-w/2,y-d/2,.51,w,d,.15,wheat);
-      }
-      const [a,b] = project(x,y,.66);
-      for (const dx of [-.1,.1]) oval(a+dx,b-.05,.103,.08,null,wheat,.058);
-      oval(a,b,.055,.05,white);
+      box(x-.37,y-.29,.01,.74,.58,.45,plaster);
+      box(x-.395,y-.305,.44,.79,.61,.09,mix(stock,brass,.3));
+      const ribbon=mix(glaze,stock,.09);
+      box(x-.059,y-.311,.528,.118,.63,.009,ribbon);
+      box(x-.397,y-.044,.529,.797,.088,.009,ribbon);
+      poly([[x-.059,y+.293,.44],[x+.059,y+.293,.44],[x+.059,y+.293,0],[x-.059,y+.293,0]].map(p=>project(...p)),ribbon);
+      poly([[x+.372,y-.044,.44],[x+.372,y+.044,.44],[x+.372,y+.044,0],[x+.372,y-.044,0]].map(p=>project(...p)),mix(ribbon,iron,.28));
+      const [a,b]=project(x,y,.565);
+      oval(a,b+.015,.101,.060,mix(glaze,iron,.22)); oval(a,b,.088,.054,glaze);
+      stroke([[a-.037,b],[a,b-.027],[a+.036,b]],brass,.012);
     }
-
-    function card(item) {
+    function pressCard(item,x,y) {
+      // Printed slip leans on a small brass gallery holder. Use wall-aligned
+      // projection so changing azimuth also changes the photograph's perspective.
+      const sheet=themeId==='archive'?'#d5d4cb':'#f3edda';
+      box(x-.38,y-.11,.015,.76,.21,.096,mix(oak,brass,.35));
+      gridLine([x-.24,y-.04,.08],[x-.24,y-.13,.56],brass,.045);
       c.save();
-      c.transform(1,-.09,.04,1,0,0);
-      rect(-.32,-.8,.72,.77,timber);
-      rect(-.37,-.83,.72,.77,white);
-      const image = photos.get(item.id);
-      if (item.kind==='photo') {
-        rect(-.32,-.78,.62,.55,muted);
-        if (image?.naturalWidth) {
-          const size = Math.min(image.naturalWidth,image.naturalHeight);
-          c.drawImage(image,(image.naturalWidth-size)/2,(image.naturalHeight-size)/2,size,size,-.32,-.78,.62,.55);
+      const p=project(x-.38,y-.18,.89);
+      c.transform(u,v*elevation,-v*.14,vertical+u*elevation*.14,p[0],p[1]);
+      rect(.025,.025,.78,.82,iron); rect(0,0,.78,.82,sheet);
+      const nick=mix(glaze,iron,.18);
+      if(item.kind==='photo') {
+        rect(.055,.058,.67,.57,mix(sky,iron,.3));
+        const image=photos.get(item.id);
+        if(image?.naturalWidth) {
+          const size=Math.min(image.naturalWidth,image.naturalHeight);
+          c.drawImage(image,(image.naturalWidth-size)/2,(image.naturalHeight-size)/2,size,size,.055,.058,.67,.57);
         }
-      } else if (item.kind==='moment') {
-        rect(-.37,-.83,.72,.21,red);
-        for(const x of [-.21,.19]) rect(x,-.89,.044,.16,timber);
-        for(const x of [-.1,.08]) oval(x,-.42,.114,.11,'#b82f46');
-        path([[-.21,-.39],[.19,-.39],[-.01,-.18]],'#b82f46');
+        rect(.059,.71,.29,.020,oak);
+      } else if(item.kind==='moment') {
+        rect(0,0,.78,.20,nick);
+        for(const z of [.16,.59]) { rect(z,-.04,.04,.14,iron); oval(z+.018,.095,.032,.030,brass); }
+        for(let i=0;i<4;i++)for(let j=0;j<3;j++)
+          rect(.103+i*.16,.295+j*.152,.08,.037,i===2&&j===1?glaze:oak);
+        oval(.459,.46,.085,.067,null,nick,.022);
       } else {
-        for(let i=0;i<4;i++) rect(-.29,-.62+i*.096,i%2 ? .38 : .53,.036,timber);
-        rect(-.16,-.905,.32,.16,'#dbad6bd4');
-        oval(.17,-.22,.095,.095,'#b82f46');
+        rect(.06,.080,.15,.035,nick); rect(.06,.145,.54,.024,oak);
+        for(let i=0;i<4;i++) rect(.075,.29+i*.069,i===2?.37:.56,.015,i===0?iron:oak);
+        oval(.59,.65,.092,.093,nick); oval(.59,.65,.055,.055,null,brass,.014);
+        poly([[.66,0],[.78,0],[.78,.11]],mix(sheet,oak,.37));
       }
       c.restore();
     }
-
-    function drawItem(item) {
-      const x=item.x+.5, y=item.y+.5;
-      const [a,b] = project(x,y);
-      const tall = ['lamp','plant'].includes(item.kind);
-      hits.push({id:item.id,x:a,y:b,h:tall?1.19:.84});
-      oval(a,b,.49,.176,'#160d1744');
-      oval(a,b,.36,.132,'#160d1740');
-      if (item.kind==='gift') return present(x,y);
-      if (item.kind==='chair') return chair(x,y);
+    function paintItem(item) {
+      const x=item.x+.5,y=item.y+.5,[a,b]=project(x,y);
+      const tall=['lamp','plant'].includes(item.kind);
       c.save();
-      c.translate(a,b);
-      if (item.kind==='plant') {
-        for(let i=0;i<7;i++) {
-          c.save();
-          c.translate(0,-.36);
-          c.rotate((i-3)*.33);
-          rect(-.019,-.57,.038,.58,'#477053');
-          oval(0,-.48-i%3*.09,.114,.252,i%2 ? '#38604e' : '#8daa58','#274939',.022);
-          rect(-.012,-.65,.024,.22,'#adc874');
-          c.restore();
+      const long = tall ? .77 : item.kind==='chair' ? .61 : .39;
+      const [endX,endY]=project(x+long,y+.21);
+      const ax=endX-a, ay=endY-b;
+      c.translate(a+ax*.52,b+ay*.52);
+      c.rotate(Math.atan2(ay,ax)); c.scale(.34+Math.hypot(ax,ay)*.66,.15);
+      const penumbra=c.createRadialGradient(-.3,0,.03,0,0,1);
+      penumbra.addColorStop(0,'#332e384b'); penumbra.addColorStop(.63,'#332e382c'); penumbra.addColorStop(1,'#332e3800');
+      oval(0,0,1,1,penumbra); c.restore();
+      c.save(); c.translate(a+.04,b+.016); c.scale(1,.35);
+      const shade=c.createRadialGradient(0,0,.08,0,0,.60); shade.addColorStop(0,'#2c252c66'); shade.addColorStop(.60,'#2c252c32'); shade.addColorStop(1,'#2c252c00');
+      oval(0,0,.60,.60,shade); c.restore();
+      if(item.kind==='gift') return present(x,y);
+      if(item.kind==='chair') return chair(x,y);
+      if(item.kind==='lamp') {
+        turned(x,y,[[0,.22],[.055,.25],[.10,.18],[.115,.12]],iron,true);
+        turned(x,y,[[.105,.036],[.87,.026]],brass,true);
+        const [ax,ay]=project(x,y,.91); light(ax,ay,.68,'#ffe6a43d');
+        turned(x,y,[[.77,.38],[.81,.38],[1.24,.19],[1.255,.16]],stock);
+        // Pleated linen silhouette with a rolled metal finial.
+        for(let i=1;i<13;i++) {
+          const theta=Math.atan2(u,v)-Math.PI/2+i*Math.PI/14,cx=Math.cos(theta),sy=Math.sin(theta);
+          stroke([project(x+.37*cx,y+.37*sy,.81),project(x+.185*cx,y+.185*sy,1.24)],mix(plaster,oak,.30),.013);
         }
-        path([[-.3,-.4],[.3,-.4],[.21,-.01],[-.21,-.01]],'#bd623e');
-        oval(0,-.03,.22,.07,'#bd623e');
-        path([[.13,-.39],[.25,-.39],[.18,-.034],[.093,-.034]],'#9b4936');
-        rect(-.32,-.46,.64,.12,'#efaa78');
-      } else if (item.kind==='lamp') {
-        light(0,-.86,1.11,'#ffb63190');
-        oval(0,-.065,.264,.098,timber);
-        oval(0,-.1,.26,.09,wheat);
-        rect(-.034,-1,.068,.92,timber);
-        oval(0,-.82,.38,.1,'#fffec7');
-        path([[-.38,-.82],[-.22,-1.27],[.22,-1.27],[.38,-.82]],'#ffda83',timber,.024);
-        path([[.21,-1.26],[.36,-.84],[.16,-.84],[.1,-1.26]],'#f6ac54');
-        oval(0,-1.27,.22,.052,wheat,timber);
-        light(0,-.92,.51,'#fff8c59d');
-      } else if (item.kind==='record') {
-        rect(-.32,-.17,.64,.15,timber);
-        oval(0,-.48,.415,.42,mix(black,ink,.055),wheat,.028);
-        for (const r of [.36,.31,.26]) oval(0,-.48,r,r,null,'#65555a',.023);
-        oval(0,-.48,.18,.18,red,wheat);
-        oval(0,-.48,.044,.044,white);
-      } else card(item);
-      c.restore();
+        turned(x,y,[[1.25,.073],[1.30,.045]],brass,true);
+      } else if(item.kind==='plant') {
+        turned(x,y,[[.015,.145],[.063,.21],[.32,.28],[.48,.21],[.51,.19]],glaze);
+        const [px,py]=project(x,y,.509); oval(px,py,.152,.070,iron);
+        for(let i=0;i<9;i++) {
+          const theta=i*2.39, r=.2+(i%3)*.06, z=.89+(i%4)*.105;
+          const bx=x+Math.cos(theta)*r,by=y+Math.sin(theta)*r;
+          const root=project(x,y,.48),point=project(bx,by,z),mid=project((bx+x)/2,(by+y)/2,(z+.44)/2);
+          stroke([root,mid,point],mix(moss,iron,.35),.017);
+          const [sx,sy]=point, side=Math.cos(theta-angle)>=0?1:-1;
+          c.beginPath(); c.moveTo(sx,sy+.14); c.quadraticCurveTo(sx+side*.22,sy+.09,sx+side*.245,sy-.12);
+          c.quadraticCurveTo(sx+.05*side,sy-.107,sx,sy+.14); finish(mix(moss,i%2?stock:iron,.19));
+          stroke([[sx,sy+.12],[sx+side*.19,sy-.07]],mix(moss,stock,.4),.012);
+        }
+      } else if(item.kind==='record') {
+        // Working miniature turntable, not a floating icon.
+        box(x-.42,y-.32,.01,.84,.64,.20,oak);
+        box(x-.395,y-.30,.20,.79,.60,.055,iron);
+        turned(x-.075,y-.012,[[.255,.25],[.287,.27],[.30,.26]],iron);
+        const [vx,vy]=project(x-.075,y-.012,.305);
+        for(let i=0;i<4;i++) oval(vx,vy,.11+i*.034,(.11+i*.034)*elevation,null,mix(iron,stock,.24),.009);
+        oval(vx,vy,.09,.09*elevation,glaze); oval(vx,vy,.018,.014,brass);
+        const points=[[x+.30,y-.19,.32],[x+.32,y+.014,.32],[x+.17,y+.12,.32]];
+        stroke(points.map(q=>project(...q)),brass,.035);
+        turned(x+.30,y-.19,[[.25,.045],[.33,.038]],brass,true);
+        // An open sleeve sits behind the platter, preserving the tall touch silhouette.
+        const ps=[[x-.37,y-.290,.24],[x+.32,y-.290,.24],[x+.32,y-.40,.82],[x-.37,y-.40,.82]].map(q=>project(...q));
+        poly(ps,mix(glaze,stock,.33)); stroke([ps[3],ps[2]],brass,.025);
+        const [sx,sy]=project(x-.018,y-.349,.54);
+        oval(sx,sy,.14*Math.max(.47,u),.15,mix(glaze,iron,.14)); oval(sx,sy,.045,.045,brass);
+      } else pressCard(item,x,y);
+    }
+
+    // Orthographic instances share identical lighting and azimuth at every
+    // floor cell. Rasterise each object once per camera change: a crowded
+    // cabinet can contain 25 lamps without drawing thousands of faces per drag.
+    // User photos remain live and are never copied into this per-view art cache.
+    function drawItem(item) {
+      const [x,y]=project(item.x+.5,item.y+.5);
+      hits.push({id:item.id,x,y,h:['lamp','plant'].includes(item.kind)?1.19:.84});
+      if (item.kind==='photo') return paintItem(item);
+      let token=tokens.get(item.kind);
+      const left=1.12, top=1.61;
+      if (!token) {
+        token=document.createElement('canvas');
+        token.width=Math.ceil(2.42*pixels); token.height=Math.ceil(2.24*pixels);
+        c=token.getContext('2d');
+        try {
+          c.setTransform(pixels,0,0,pixels,left*pixels,top*pixels);
+          c.lineJoin=c.lineCap='round';
+          paintItem({...item,x:-.5,y:-.5});
+        } finally { c=main; }
+        tokens.set(item.kind,token);
+      }
+      c.drawImage(token,x-left,y-top,token.width/pixels,token.height/pixels);
     }
 
     function free([x,y]) {
@@ -360,10 +500,14 @@
       c.resetTransform();
       c.clearRect(0,0,width,height);
       palette();
+      materials();
       c.lineJoin = c.lineCap = 'round';
       u=Math.cos(angle);
       v=Math.sin(angle);
       scale=Math.min(w/7.71,h/7.08);
+      pixels=scale*ratio;
+      const space=[themeId,angle,pixels].join('/');
+      if (tokenSpace!==space) { tokens.clear(); tokenSpace=space; }
       ox=w/2-(u-v)*2.5*scale;
       oy=h/2-(2.5*(u+v)*elevation-1.32*vertical)*scale;
       c.setTransform(scale*ratio,0,0,scale*ratio,ox*ratio,oy*ratio);
@@ -497,6 +641,7 @@
       if (frame!=null) cancelAnimationFrame(frame);
       for (const img of photos.values()) img.onload=null;
       photos.clear();
+      tokens.clear();
       items=[];
       hits=[];
       gesture=null;
