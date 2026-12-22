@@ -8,6 +8,7 @@ const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const cors = require('cors');
 const { registerUploads } = require('./lib/uploads');
+const { registerRooms } = require('./lib/room');
 const { getIceConfig } = require('./lib/rtc');
 const { createDotWake } = require('./lib/dot-wake');
 const { randomInt } = require('node:crypto');
@@ -124,7 +125,8 @@ const UserSchema = new mongoose.Schema({
   lastSeen: { type: Date, default: Date.now },
   friends: [{ type: String }],
   friendRequests: [{ type: String }],
-  tokenVersion: { type: Number, default: 0 }
+  tokenVersion: { type: Number, default: 0 },
+  requiresTokenSubject: { type: Boolean, default: false }
 });
 
 const MessageSchema = new mongoose.Schema({
@@ -175,6 +177,20 @@ const PendingVerification = mongoose.model('PendingVerification', new mongoose.S
   expires: { type: Date, required: true }
 }));
 // ========== Middleware ==========
+function sessionToken(user) {
+  return jwt.sign({ sub: String(user._id), username: user.username, tokenVersion: user.tokenVersion },
+    process.env.JWT_SECRET, { expiresIn: '7d' });
+}
+
+function accountMatchesToken(user, decoded) {
+  if ((decoded.tokenVersion ?? 0) !== user.tokenVersion) return false;
+  if (decoded.sub != null) return decoded.sub === String(user._id);
+  // Preserve 1.4 sessions, but never let a previously used name recover access
+  // to a newly registered account, even if it was recreated in the same second.
+  return !user.requiresTokenSubject && Number.isSafeInteger(decoded.iat) &&
+    decoded.iat * 1000 >= user._id.getTimestamp().getTime();
+}
+
 const authenticateJWT = (req, res, next) => {
   const authHeader = req.headers.authorization;
   if (!authHeader) return res.status(401).json({ error: 'No token provided' });
@@ -184,7 +200,7 @@ const authenticateJWT = (req, res, next) => {
     // Проверяем версию токена
     const user = await User.findOne({ username: decoded.username });
     if (!user) return res.status(403).json({ error: 'User not found' });
-    if ((decoded.tokenVersion ?? 0) !== user.tokenVersion) {
+    if (!accountMatchesToken(user, decoded)) {
       return res.status(403).json({ error: 'Token revoked. Please login again.' });
     }
     req.user = decoded;
@@ -192,6 +208,10 @@ const authenticateJWT = (req, res, next) => {
     next();
   });
 };
+
+// Disable the feature without rolling back session safeguards or consent cleanup.
+const roomEnabled = /^(true|1)$/i.test((process.env.MESHT_ROOM_ENABLED ?? 'true').trim());
+const rooms = registerRooms({ app, io, mongoose, User, authenticateJWT, enabled: roomEnabled });
 
 const ADMIN_USERNAME = process.env.ADMIN_USERNAME;
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL?.trim().toLowerCase();
@@ -302,10 +322,10 @@ app.post('/api/register/verify', async (req, res) => {
   const takenEmail = await User.findOne({ email, emailVerified: true }).collation(emailCollation);
   if (takenEmail) return res.status(400).json({ error: 'Email уже зарегистрирован' });
   const hashed = await bcrypt.hash(password, 10);
-  const newUser = new User({ username, email, password: hashed, emailVerified: true, avatar: portraits.path([randomInt(10), randomInt(10), randomInt(10)]) });
+  const newUser = new User({ username, email, password: hashed, emailVerified: true, requiresTokenSubject: true, avatar: portraits.path([randomInt(10), randomInt(10), randomInt(10)]) });
   await newUser.save();
   await PendingVerification.deleteOne({ email });
-  const token = jwt.sign({ username: newUser.username, tokenVersion: 0 }, process.env.JWT_SECRET, { expiresIn: '7d' });
+  const token = sessionToken(newUser);
   res.json({ token, user: { username: newUser.username, avatar: newUser.avatar, color: newUser.color, isAdmin: isAdminAccount(newUser) } });
 });
 
@@ -318,11 +338,7 @@ app.post('/api/login', async (req, res) => {
   if (!user || !user.password) return res.status(400).json({ error: 'Invalid credentials' });
   const valid = await bcrypt.compare(password, user.password);
   if (!valid) return res.status(400).json({ error: 'Invalid credentials' });
-  const token = jwt.sign(
-    { username: user.username, tokenVersion: user.tokenVersion },
-    process.env.JWT_SECRET,
-    { expiresIn: '7d' }
-  );
+  const token = sessionToken(user);
   res.json({ token, user: { username: user.username, avatar: user.avatar, color: user.color, isAdmin: isAdminAccount(user) } });
 });
 
@@ -352,7 +368,8 @@ app.post('/api/me/sessions/end-others', authLimiter, authenticateJWT, async(req,
   if(!updated)return res.status(409).json({error:'Сеанс изменился. Войдите снова.'});
   keep.user.tokenVersion=updated.tokenVersion;
   const others=io.in(room).except(keep.id);others.emit('session_revoked',{reason:'other_sessions'});others.disconnectSockets(true);
-  const token=jwt.sign({username:updated.username,tokenVersion:updated.tokenVersion},process.env.JWT_SECRET,{expiresIn:'7d'});
+  const token = sessionToken(updated);
+  keep.sessionExpires = jwt.decode(token).exp * 1000;
   res.set('Cache-Control','no-store').json({token});
 });
 
@@ -443,7 +460,9 @@ app.delete('/api/me', authenticateJWT, async (req, res) => {
     await Post.deleteMany({ channelId: ch._id });
     await Channel.findByIdAndDelete(ch._id);
   }
-  await User.findOneAndDelete({ username });
+  await User.findByIdAndDelete(req.account._id);
+  closeAccountSessions(req.account);
+  await rooms.dropAccount(req.account);
   res.json({ ok: true });
 });
 
@@ -545,9 +564,10 @@ app.get('/api/friend-requests', authenticateJWT, async (req, res) => {
 
 app.post('/api/friend/remove', authenticateJWT, async (req, res) => {
   const { username } = req.body;
-  if (!username) return res.status(400).json({ error: 'Username required' });
+  if (typeof username !== 'string' || !username || username === req.account.username) return res.status(400).json({ error: 'Username required' });
   await User.updateOne({ username: req.user.username }, { $pull: { friends: username } });
   await User.updateOne({ username }, { $pull: { friends: req.user.username } });
+  await rooms.dropFriend(req.account, username);
   // Delete message history between the two users
   await Message.deleteMany({
     groupId: null,
@@ -882,7 +902,11 @@ app.get('/api/admin/users', authenticateJWT, requireAdmin, async (req, res) => {
 app.delete('/api/admin/users/:username', authenticateJWT, requireAdmin, async (req, res) => {
   const { username } = req.params;
   if (username === ADMIN_USERNAME) return res.status(400).json({ error: 'Cannot delete admin' });
-  await User.deleteOne({ username });
+  const removed = await User.findOneAndDelete({ username });
+  if (removed) {
+    closeAccountSessions(removed);
+    await rooms.dropAccount(removed);
+  }
   await Message.deleteMany({ $or: [{ from: username }, { to: username }] });
   await Group.updateMany({ members: username }, { $pull: { members: username } });
   await Group.deleteMany({ owner: username });
@@ -1028,9 +1052,8 @@ io.use(async (socket, next) => {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
     const user = await User.findOne({ username: decoded.username });
     if (!user) return next(new Error('User not found'));
-    if ((decoded.tokenVersion ?? 0) !== user.tokenVersion) {
-      return next(new Error('Token revoked'));
-    }
+    if (!accountMatchesToken(user, decoded)) return next(new Error('Token revoked'));
+    socket.sessionExpires = Number.isSafeInteger(decoded.exp) ? decoded.exp * 1000 : 0;
     socket.user = user;
     next();
   } catch (err) {

@@ -229,6 +229,7 @@ function loginSuccess(token, user) {
 }
 
 function logout(options = {}) {
+    window.MeshtRoom?.reset();
     document.getElementById('accountPass')?.close();
     document.getElementById('portraitStudio')?.close();
     document.getElementById('avatarCropperOverlay')?.close();
@@ -252,6 +253,7 @@ function logout(options = {}) {
 // ========== Socket ==========
 function initSocket(token) {
     socket = io({ auth: { token } });
+    window.MeshtRoom?.bind(socket);
     socket.on('connect', () => console.log('connected'));
     socket.on('session_revoked', data => {
         // A sibling tab may already have stored a replacement token. Do not clear it.
@@ -572,7 +574,7 @@ document.addEventListener('keydown', e => {
         e.target.click();
         return;
     }
-    if (e.key !== 'Escape') return;
+    if (e.key !== 'Escape' || document.getElementById('meshtRoom')?.open) return;
     if (document.getElementById('callOverlay').style.display === 'flex') return;
     if (document.getElementById('onboardingOverlay').style.display === 'flex') return onboardingSkip();
     if (document.getElementById('msgContextMenu')) return closeMsgMenu();
@@ -1439,6 +1441,7 @@ function switchChat(username) {
     const cvp1 = document.getElementById('channelViewPanel'); if (cvp1) cvp1.style.display = 'none';
     const friendData = window._friendsCache?.find(f => f.username === username);
     const self = username === currentUser.username;
+    window.MeshtRoom?.setPeer(self ? null : username);
     setThreadHeader(self ? currentUser.avatar : friendData?.avatar, !self);
     document.querySelector('.chat-title').innerText = friendData?.displayName || username;
     document.getElementById('groupInfoBtn').style.display = 'none';
@@ -1499,6 +1502,7 @@ function formatLastSeen(dateStr) {
 }
 
 async function switchGroupChat(groupId, groupName) {
+    window.MeshtRoom?.setPeer(null);
     resetMessageActions();
     saveDraft();
     currentGroupId = groupId; currentChat = null; currentChannelId = null;
@@ -1616,6 +1620,7 @@ async function loadFriends() {
                 ${lastMsgHtml}
             </div>
         `;
+        window.MeshtRoom?.badge(div, friend.username);
         div.classList.toggle('active-chat', currentChat === friend.username);
         container.appendChild(div);
     });
@@ -3229,6 +3234,7 @@ function openFavorites() {
 }
 
 function closeChat() {
+    window.MeshtRoom?.setPeer(null);
     resetMessageActions();
     endTimeline();
     currentChat = null;
@@ -3490,6 +3496,7 @@ function configureChannelDelivery() {
     mute.title=mute.getAttribute('aria-label');
 }
 async function openChannel(ch) {
+    window.MeshtRoom?.setPeer(null);
     if (currentChannelId !== ch._id) {
         resetMessageActions();
         saveDraft();

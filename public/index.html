@@ -311,6 +311,12 @@
                     <span class="chat-subtitle" id="chatSubtitle"></span>
                 </div>
                 <div class="chat-header-actions">
+                    <button type="button" class="chat-call-btn" id="roomOpen" aria-haspopup="dialog" hidden>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true">
+                            <path d="m2 6 10-5 10 5v12l-10 5-10-5zM12 1v12L2 18m10-5 10 5M6 9v4l3-1.5v-4z"/>
+                        </svg>
+                        ROOM
+                    </button>
                     <button class="chat-call-btn" id="quickCall" hidden onclick="startCall(currentChat)" title="Позвонить"><svg class="glyph" aria-hidden="true"><use href="#i-call"/></svg></button>
                     <div class="chat-menu-wrap" id="groupMenuWrap" style="display:none; position:relative;">
                         <button class="chat-call-btn" onclick="toggleGroupMenu()" title="Действия">
@@ -881,7 +887,23 @@
     <link rel="stylesheet" href="/account-sessions.css?v=1">
     <script src="/account-sessions.js?v=1"></script>
     <script src="/socket.io/socket.io.js"></script>
-    <script src="script.js?v=atelier1"></script>
+    <link rel="stylesheet" href="/room.css?v=1">
+    <link rel="stylesheet" href="/room-scene.css?v=1">
+    <dialog id="meshtRoom" aria-labelledby="roomHeading">
+        <header class="room-top">
+            <div class="room-brand"><span>ROOM</span><i></i><span id="roomNumber">01</span></div>
+            <h2 id="roomHeading"></h2>
+            <button type="button" id="roomClose" autofocus>×</button>
+        </header>
+        <div class="room-scroll">
+            <div id="roomView"></div>
+            <div id="roomStatus" role="status" aria-live="polite"></div>
+        </div>
+    </dialog>
+    <script src="/room-scene.js?v=2"></script>
+    <script src="/room-session.js?v=2"></script>
+    <script src="/room.js?v=2"></script>
+    <script src="script.js?v=room1"></script>
     <script>
     // Инициализация пикера аватара для группы
     window.addEventListener('load', () => {

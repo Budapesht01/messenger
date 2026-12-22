@@ -1,10 +1,15 @@
-const CACHE = 'mesht-v12-atelier';
+const CACHE = 'mesht-v15-room';
 const ASSETS = [
   '/',
   '/index.html',
   '/style.css?v=signal1',
   '/signal.css?v=signal1',
-  '/script.js?v=atelier1',
+  '/script.js?v=room1',
+  '/room-session.js?v=2',
+  '/room-scene.js?v=2',
+  '/room-scene.css?v=1',
+  '/room.js?v=2',
+  '/room.css?v=1',
   '/mesht-mobile.css?v=2',
   '/mesht-settings.css?v=1',
   '/banner-gallery.css?v=1',

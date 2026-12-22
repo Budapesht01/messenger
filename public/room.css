@@ -1,0 +1,132 @@
+/* Scoped to the ROOM entry, inbox stamp and native foreground dialog. */
+#chatHeader #roomOpen[hidden], #meshtRoom [hidden], #meshtRoom:not([open]) { display:none !important; }
+#chatHeader #roomOpen {
+    display:flex; flex-direction:column; gap:2px; position:relative;
+    font:700 9px/1 var(--mono); letter-spacing:.08em; color:var(--accent); min-height:44px; min-width:44px;
+}
+#chatHeader #roomOpen.has-invite::after {
+    content:""; position:absolute; width:9px; height:9px; top:1px; right:1px;
+    background:var(--accent); border:2px solid var(--glass-header); border-radius:50%;
+}
+.room-badge {
+    flex:none; margin-inline-start:5px; background:var(--accent); color:var(--on-accent);
+    font:700 10px/1.3 var(--mono); letter-spacing:.07em; border-radius:2px; padding:2px 4px;
+}
+#meshtRoom {
+    --room-paper:var(--glass-card); --room-ink:var(--text-primary); --room-muted:var(--text-secondary);
+    --room-accent:var(--accent); --room-line:var(--border); --room-rule:var(--folio-rule,1px solid var(--room-line));
+    --room-radius:var(--folio-radius,10px); --room-gutter:clamp(14px,4vw,25px);
+    --room-face:var(--folio-display,Georgia,serif);
+    position:fixed; inset:0; margin:auto; padding:0;
+    width:min(530px,100%); max-width:100%; max-height:calc(var(--mesht-window,100dvh) - 24px);
+    color:var(--room-ink); background:var(--room-paper);
+    border:1px solid var(--border-strong); border-radius:var(--room-radius);
+    box-shadow:0 24px 80px #0004; font:500 14px/1.5 var(--font); overflow:hidden;
+    overflow-wrap:anywhere; text-align:left;
+}
+#meshtRoom[open] { display:flex; flex-direction:column; }
+#meshtRoom::backdrop { background:rgba(15,10,6,.58); backdrop-filter:blur(4px); }
+#meshtRoom .room-scroll {
+    min-height:0; overflow:auto; overscroll-behavior:contain;
+    padding:0 var(--room-gutter) max(16px,env(safe-area-inset-bottom));
+}
+#meshtRoom .room-top {
+    display:grid; grid-template-columns:auto minmax(0,1fr) 44px; align-items:center;
+    padding:8px calc(var(--room-gutter) - 6px) 8px var(--room-gutter); gap:12px;
+    flex-shrink:0; border-bottom:var(--room-rule);
+}
+#meshtRoom .room-brand { display:flex; align-items:center; gap:7px; color:var(--room-accent); font:700 13px/1 var(--mono); letter-spacing:.12em; }
+#meshtRoom .room-brand i { width:16px; height:1px; background:currentColor; }
+#meshtRoom #roomNumber { font-size:11px; }
+#roomHeading { text-overflow:ellipsis; white-space:nowrap; overflow:hidden; font:600 14px/1.6 var(--font); }
+#meshtRoom :is(button,input,select,textarea) {
+    min-width:0; min-height:44px; margin:0; padding:8px 12px; color:var(--room-ink);
+    font:700 14px/1.35 var(--font); background:transparent; border:1px solid var(--border-strong);
+    border-radius:var(--room-radius); box-shadow:none; max-width:100%;
+}
+#meshtRoom :is(select,input,textarea) { font-size:16px; font-weight:500; background:var(--glass-input); }
+#meshtRoom :is(select,option) { color:var(--room-ink); background-color:var(--room-paper); }
+#meshtRoom button { display:flex; align-items:center; justify-content:center; gap:8px; }
+#meshtRoom button:disabled { opacity:.5; cursor:default; }
+#meshtRoom .room-primary, #meshtRoom .room-presence [aria-pressed=true] {
+    background:var(--room-accent); color:var(--on-accent); border-color:var(--room-accent);
+}
+#meshtRoom button.room-danger { color:var(--danger,#a52c3b); border-color:currentColor; }
+#meshtRoom button.room-quiet { border:0; color:var(--room-muted); font-weight:600; font-size:12px; text-decoration:underline; text-underline-offset:4px; }
+#meshtRoom :is(#roomClose,.room-back) { width:44px; height:44px; padding:0; border:0; font:400 28px/1 var(--room-face); }
+#meshtRoom button:not(:disabled):hover { box-shadow:inset 0 0 0 2px currentColor; }
+#meshtRoom button:active { filter:brightness(.92); }
+#roomView,#meshtRoom .room-panel,#meshtRoom .room-form { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
+#roomView { padding-top:12px; }
+#meshtRoom .room-stage {
+    position:relative; margin:0; aspect-ratio:1.1; width:100%; align-self:start;
+}
+#meshtRoom .room-stage::before, #meshtRoom .room-stage::after {
+    content:""; position:absolute; width:10px; height:10px; pointer-events:none; color:var(--border-strong);
+}
+#meshtRoom .room-stage::before { top:0; left:0; border-top:1px solid; border-left:1px solid; }
+#meshtRoom .room-stage::after { right:0; bottom:0; border-right:1px solid; border-bottom:1px solid; }
+#meshtRoom h3 { font:500 clamp(23px,6.8vw,30px)/1.12 var(--room-face); margin:0; letter-spacing:-.025em; }
+#meshtRoom .room-copy { margin:0; font:500 13px/1.55 var(--font); color:var(--room-muted); }
+#meshtRoom .room-writing { margin:0; white-space:pre-wrap; font:500 20px/1.5 var(--room-face); user-select:text; }
+#meshtRoom small { display:block; font-size:12px; color:var(--room-muted); }
+#meshtRoom .room-attribution { padding-bottom:10px; border-bottom:1px solid var(--room-line); }
+#meshtRoom #roomView .room-section,#meshtRoom .room-presence,#meshtRoom .room-position { display:flex; align-items:center; gap:6px; }
+#meshtRoom .room-section { margin-left:-10px; }
+#meshtRoom .room-presence { justify-content:space-between; border-block:var(--room-rule); padding:6px 0; font-size:13px; }
+#meshtRoom .room-presence div { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#meshtRoom .room-presence div::before {
+    content:""; display:inline-block; vertical-align:1px; margin-right:6px; width:8px; height:8px; border-radius:50%; border:1px solid currentColor;
+}
+#meshtRoom .room-presence .room-together::before { background:var(--room-accent); border-color:var(--room-accent); }
+#meshtRoom .room-presence button { flex-shrink:0; font-size:13px; padding-inline:10px; }
+#meshtRoom .room-actions,.room-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+#meshtRoom .room-actions > * { width:100%; padding-inline:6px; }
+#meshtRoom .room-grid button { flex-direction:column; padding:15px 3px; min-height:80px; }
+#meshtRoom .room-grid button:enabled:hover { background:var(--accent-dim); }
+#meshtRoom svg { width:26px; height:26px; color:var(--room-accent); stroke:currentColor; stroke-width:1.5; stroke-linejoin:round; stroke-linecap:round; fill:none; flex:none; }
+#meshtRoom .room-item { justify-content:flex-start; text-align:left; gap:14px; padding:12px; }
+#meshtRoom .room-item span { min-width:0; }
+#meshtRoom .room-item small { font-weight:500; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+#meshtRoom .room-form label { font-size:13px; font-weight:700; }
+#meshtRoom .room-form textarea { width:100%; display:block; resize:vertical; margin-top:6px; max-height:180px; }
+#meshtRoom .room-form input { width:100%; margin-top:6px; font-size:13px; }
+#meshtRoom .room-count { margin-top:-9px; text-align:right; }
+#meshtRoom .room-position { justify-content:space-between; }
+#meshtRoom .room-position select { width:42%; }
+#meshtRoom .room-preview:empty { display:none; }
+#meshtRoom .room-print { display:block; max-width:100%; max-height:36dvh; margin:0 auto; object-fit:contain; border:5px solid white; box-shadow:0 2px 8px #0003; }
+#meshtRoom .room-preview .room-print { max-height:16dvh; }
+#roomStatus:not(:empty) { position:sticky; bottom:0; background:var(--room-paper); margin-top:8px; padding-block:8px; color:var(--room-accent); font-size:13px; }
+@media (max-width:540px) {
+    #meshtRoom {
+        top:0; bottom:auto; border:0; border-radius:0;
+        height:var(--mesht-window,100dvh); max-height:var(--mesht-window,100dvh);
+    }
+    #meshtRoom .room-top { padding-top:max(6px,env(safe-area-inset-top)); }
+}
+@media (max-height:640px) {
+    #meshtRoom .room-stage { max-width:min(100%,44dvh); margin:auto; }
+    #roomView,#meshtRoom .room-panel { gap:8px; }
+    #meshtRoom .room-top { padding-block:4px; }
+}
+
+@media (prefers-reduced-motion:no-preference) {
+    html:not([data-mesht-reduce-motion=true]) #meshtRoom button { transition:background-color 100ms,color 100ms,box-shadow 100ms; }
+}
+
+#roomOpen,#meshtRoom button { -webkit-tap-highlight-color:transparent; }
+#meshtRoom.room-compact .room-top { padding-block:0; }
+#meshtRoom.room-compact :is(#roomView,.room-panel,.room-form) { gap:5px; padding-top:0; }
+#meshtRoom.room-compact .room-form textarea { height:54px; margin-top:1px; }
+#meshtRoom.room-compact .room-form .room-count { margin-top:-4px; }
+#meshtRoom.room-compact .room-scroll { padding-bottom:6px; }
+
+@media (prefers-reduced-motion:reduce) {
+    #roomOpen,#meshtRoom,#meshtRoom *,#meshtRoom *::before,#meshtRoom *::after { animation:none !important; transition:none !important; }
+}
+html[data-mesht-reduce-motion=true] :is(#roomOpen,#meshtRoom,#meshtRoom *),
+html[data-mesht-reduce-motion=true] #meshtRoom *::before,
+html[data-mesht-reduce-motion=true] #meshtRoom *::after {
+    animation:none !important; transition:none !important;
+}
