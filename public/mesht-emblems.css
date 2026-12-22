@@ -1,0 +1,56 @@
+/* The press proof shares the type and stocks of the current edition. */
+.mesht-emblem {display:block;width:100%;height:100%;object-fit:cover;aspect-ratio:1;border-radius:50%;flex:none;}
+#portraitStudio {max-height:calc(100dvh - 12px);}
+#portraitStudio article {max-height:calc(100dvh - 16px);}
+#portraitStudio [hidden] {display:none!important;}
+#portraitStudio .pt-close {flex:none;}
+#portraitStudio .pt-series {
+ grid-column:2;display:flex;align-items:stretch;gap:3px;padding:3px;margin:0 0 10px;
+ background:var(--reg-surface);border:1px solid var(--reg-line);border-radius:3px;
+}
+#portraitStudio .pt-series button,#portraitStudio [data-retry] {
+ min-width:0;min-height:44px;padding:4px 6px;border:0;border-radius:2px;flex:auto;
+ font:650 13px/1.3 var(--reg-body);background:transparent;color:var(--reg-ink);
+}
+#portraitStudio .pt-series [aria-pressed=true],#portraitStudio [data-retry] {color:var(--reg-stock);background:var(--reg-ink);}
+#portraitStudio [data-retry] {grid-column:2;}
+#portraitStudio .pt-stage {
+ align-self:stretch;
+ background:radial-gradient(closest-side,var(--reg-surface),transparent),repeating-linear-gradient(130deg,var(--reg-line) 0 .45px,transparent .6px 6px),var(--reg-surface);
+}
+#portraitStudio .pt-stage>div {min-width:0;max-width:100%;padding:5px 8px;background:var(--reg-surface);}
+#portraitStudio .pt-stage img {box-shadow:0 0 0 4px var(--reg-surface),0 0 0 5px var(--reg-line),0 6px 12px #0002;}
+#portraitStudio .pt-choice {min-width:0;grid-template-columns:minmax(0,1fr);}
+#portraitStudio .pt-choice span {color:var(--reg-ink);}
+#portraitStudio .pt-choice.pt-symbol {font-size:26px;place-content:center;}
+#portraitStudio .pt-grid:not(.pt-grid-sculpted) {grid-template-columns:repeat(5,minmax(0,1fr));}
+#portraitStudio .pt-choice[aria-pressed=true] {border-color:var(--reg-accent);color:var(--reg-accent);box-shadow:inset 0 -3px var(--reg-accent);}
+#portraitStudio button:focus-visible {outline:2px solid var(--reg-accent);outline-offset:1px;}
+@media (min-width:541px) {
+ #portraitStudio {width:min(810px,calc(100vw - 24px));}
+ #portraitStudio .pt-scroll {grid-template-columns:minmax(0,.7fr) minmax(0,1.3fr);padding-block:22px;}
+ #portraitStudio .pt-stage {grid-row:1 / 7;}
+ #portraitStudio .pt-choice img {width:min(58px,96%);}
+ #portraitStudio .pt-choice span {font-size:11px;}
+}
+@media (max-width:680px) {
+ #portraitStudio .pt-choice span {display:none;}
+ #portraitStudio .pt-choice {padding:4px 2px;min-height:48px;align-content:center;}
+ #portraitStudio .pt-choice img {width:min(54px,100%);}
+ #portraitStudio .pt-stage>div {padding:4px;}
+ #portraitStudio .pt-series button {font-size:12px;padding:5px 3px;}
+ #portraitStudio .pt-grid {gap:3px;}
+ #portraitStudio footer button {padding:6px 11px;}
+}
+@media (max-width:360px) {
+ #portraitStudio .pt-scroll {padding-inline:10px;}
+ #portraitStudio .pt-stage h3 {font-size:21px;}
+ #portraitStudio .pt-stage {gap:10px;padding-inline:12px;}
+ #portraitStudio header,#portraitStudio footer {padding-inline:12px;gap:6px;}
+ #portraitStudio footer button {font-size:13px;}
+ #portraitStudio small {font-size:9px;letter-spacing:.07em;}
+}
+@media (prefers-reduced-motion:no-preference) {
+ #portraitStudio .pt-choice img {transition:transform 120ms ease-out;}
+ #portraitStudio .pt-choice:active img {transform:scale(.94);}
+}

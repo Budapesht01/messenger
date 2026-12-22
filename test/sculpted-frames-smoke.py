@@ -13,9 +13,9 @@ def run():
   h.start(st,'mongo',[str(Path(os.environ['MONGOD_BIN']).resolve()),'--port',str(mp),'--dbpath',str(tmp/'db'),'--bind_ip','127.0.0.1','--nounixsocket'],tmp,env)
   h.wait_until(lambda:'Waiting for connections' in (tmp/'mongo.log').read_text())
   subprocess.run(['node','-e',h.seed],cwd=ROOT,env=env,check=True)
-  h.start(st,'server',['node',str(ROOT/'server.js')],tmp,env)
+  h.start(st,'server',['node','--require',str(ROOT/'test/fixtures/isolated-mail.cjs'),str(ROOT/'server.js')],tmp,env)
   op=build_opener(ProxyHandler({}));h.wait_until(lambda:op.open(base+'/healthz',timeout=.5).status==200)
-  pw=st.enter_context(sync_playwright());b=pw.chromium.launch(executable_path=os.getenv('BROWSER_BIN') or shutil.which('chromium'),args=['--no-sandbox','--disable-dev-shm-usage','--disable-background-networking']);st.callback(b.close)
+  pw=st.enter_context(sync_playwright());b=pw.chromium.launch(executable_path=os.getenv('BROWSER_BIN') or shutil.which('chromium'),chromium_sandbox=True,args=['--disable-dev-shm-usage','--disable-background-networking']);st.callback(b.close)
   def user(name,width):
    c=b.new_context(viewport={'width':width,'height':750},service_workers='block',reduced_motion='reduce')
    c.route('**/*',lambda r:r.continue_() if r.request.url.startswith(base+'/') else r.abort());c.add_init_script("localStorage.setItem('onboardingDone','1')")

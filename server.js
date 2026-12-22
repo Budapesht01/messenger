@@ -7,12 +7,15 @@ const mongoose = require('mongoose');
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const cors = require('cors');
+const bannerData = require('./public/bureau-banners');
+const validBannerImage = require('./lib/banner-image');
 const { registerUploads } = require('./lib/uploads');
 const { registerRooms } = require('./lib/room');
 const { getIceConfig } = require('./lib/rtc');
 const { createDotWake } = require('./lib/dot-wake');
 const { randomInt } = require('node:crypto');
 const portraits = require('./public/portrait-plates');
+const communityMarks = require('./lib/community-marks');
 const sculptedFrames = require('./lib/sculpted-frames-v2.json');
 const path = require('path');
 
@@ -86,6 +89,17 @@ app.get('/.well-known/assetlinks.json', (req, res) => {
     }
   ]);
 });
+// Public, finite artwork independent of any account or community. Browsing a complete
+// shelf must not exhaust the authenticated API quota. Reject noncanonical paths.
+app.get('/api/marks/:version/:kind/:plate', (req, res) => {
+  const mark = communityMarks.parse(req.originalUrl);
+  if (!mark) return res.sendStatus(404);
+  res.type('image/svg+xml').set({
+    'Cache-Control': 'public, max-age=31536000, immutable',
+    'Content-Security-Policy': "default-src 'none'; style-src 'none'; sandbox",
+    'X-Content-Type-Options': 'nosniff'
+  }).send(communityMarks.image(mark.kind, mark.key));
+});
 app.use('/api/', apiLimiter);
 app.use('/api/login', authLimiter);
 app.use('/api/register/verify', authLimiter);
@@ -126,7 +140,8 @@ const UserSchema = new mongoose.Schema({
   friends: [{ type: String }],
   friendRequests: [{ type: String }],
   tokenVersion: { type: Number, default: 0 },
-  requiresTokenSubject: { type: Boolean, default: false }
+  requiresTokenSubject: { type: Boolean, default: false },
+  requiresChannelSubject: { type: Boolean, default: false }
 });
 
 const MessageSchema = new mongoose.Schema({
@@ -157,10 +172,14 @@ const GroupSchema = new mongoose.Schema({
   name: { type: String, required: true },
   description: { type: String, default: '' },
   avatar: { type: String, default: '👥' },
+  bannerPlate: { type:String, default: undefined },
   bannerColor: { type: String, default: '' },
   type: { type: String, enum: ['public', 'private'], default: 'private' },
   owner: { type: String, required: true },
   members: [{ type: String }],
+  // Private editorial board: never included in search, list, invite, or socket group payloads.
+  agendaCards: { type: [new mongoose.Schema({ text: String, done: Boolean }, { _id: false })], default: undefined, select: false },
+  agendaRevision: { type: Number, select: false },
   inviteCode: { type: String, unique: true, sparse: true },
   createdAt: { type: Date, default: Date.now }
 });
@@ -269,7 +288,7 @@ const requireAdmin = (req, res, next) => {
 };
 
 function generateInviteCode() {
-  return Math.random().toString(36).substring(2, 10).toUpperCase();
+  return Array.from({length:8}, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[randomInt(32)]).join('');
 }
 
 // ========== AUTH ==========
@@ -322,8 +341,11 @@ app.post('/api/register/verify', async (req, res) => {
   const takenEmail = await User.findOne({ email, emailVerified: true }).collation(emailCollation);
   if (takenEmail) return res.status(400).json({ error: 'Email уже зарегистрирован' });
   const hashed = await bcrypt.hash(password, 10);
-  const newUser = new User({ username, email, password: hashed, emailVerified: true, requiresTokenSubject: true, avatar: portraits.path([randomInt(10), randomInt(10), randomInt(10)]) });
+  const newUser = new User({ username, email, password: hashed, emailVerified: true, requiresTokenSubject: true, requiresChannelSubject: true, avatar: communityMarks.path('user', [randomInt(10), randomInt(10), randomInt(10)]) });
   await newUser.save();
+  // Only after successfully reserving this username. Recreated accounts must not
+  // inherit records left behind by an older version of the account-deletion flow.
+  await detachChannelIdentity(newUser, true);
   await PendingVerification.deleteOne({ email });
   const token = sessionToken(newUser);
   res.json({ token, user: { username: newUser.username, avatar: newUser.avatar, color: newUser.color, isAdmin: isAdminAccount(newUser) } });
@@ -377,18 +399,21 @@ app.post('/api/me/update', authenticateJWT, async (req, res) => {
   const { avatar, color, displayName, bio, birthdate, birthdateVisible, bannerColor, bannerImage } = req.body;
   const update = {};
   if (avatar !== undefined) {
-    // All newly authored portraits are finite, known artworks. Also retain the
-    // old editor's raster JPEG/PNG/WebP photo and single emoji update contract.
-    const emoji = typeof avatar === 'string' && avatar.length <= 32 && /^(?:\p{Extended_Pictographic}|\p{Emoji_Presentation})(?:\uFE0F|\p{Emoji_Modifier}|\u200D[\p{Extended_Pictographic}\p{Emoji_Presentation}])*$/u.test(avatar);
-    const photo = typeof avatar === 'string' && avatar.length <= 400000 && /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(avatar);
-    if (!emoji && !photo && !portraits.fromPath(avatar)) return res.status(400).json({error:'Некорректный аватар'});
+    if (!communityMarks.accept(avatar, 'user')) return res.status(400).json({error:'Некорректный аватар'});
     update.avatar = avatar;
   }
-  if (color) update.color = color;
+  if (color !== undefined) {
+    if (typeof color !== 'string' || color.length !== 7 || !/^#[a-f0-9]{6}$/i.test(color)) return res.status(400).json({error:'Цвет ника: #RRGGBB.'});
+    update.color = color;
+  }
   if (displayName !== undefined) update.displayName = displayName;
   if (bio !== undefined) update.bio = bio;
   if (birthdate !== undefined) update.birthdate = birthdate;
   if (birthdateVisible !== undefined) update.birthdateVisible = birthdateVisible;
+  if ((bannerColor !== undefined && !bannerData.isColor(bannerColor)) ||
+      (bannerImage !== undefined && !await validBannerImage(bannerImage))) {
+    return res.status(400).json({error:'Недопустимый формат баннера.'});
+  }
   if (bannerColor !== undefined) update.bannerColor = bannerColor;
   if (bannerImage !== undefined) update.bannerImage = bannerImage;
   await User.updateOne({ username: req.user.username }, update);
@@ -455,11 +480,8 @@ app.delete('/api/me', authenticateJWT, async (req, res) => {
     if (g.owner === username) { await Group.findByIdAndDelete(g._id); }
     else { g.members = g.members.filter(m => m !== username); await g.save(); }
   }
-  const channels = await Channel.find({ owner: username });
-  for (const ch of channels) {
-    await Post.deleteMany({ channelId: ch._id });
-    await Channel.findByIdAndDelete(ch._id);
-  }
+  await detachChannelIdentity(req.account);
+  await User.updateMany({$or:[{friends:username},{friendRequests:username}]},{$pull:{friends:username,friendRequests:username}});
   await User.findByIdAndDelete(req.account._id);
   closeAccountSessions(req.account);
   await rooms.dropAccount(req.account);
@@ -754,13 +776,33 @@ app.post('/api/messages/:id/react', authenticateJWT, async (req, res) => {
 });
 
 // ========== GROUPS ==========
+app.use('/api/groups', (_req,res,next) => {
+  res.set('Cache-Control', 'private, no-store');
+  next();
+});
+// Public listings never include the roster, invitation code or private notes.
+const groupListing = (groups, username) => groups.map(({_id,name,type,description,avatar,members}) =>
+  ({_id,name,type,description,avatar,memberCount:members.length,joined:members.includes(username)}));
+const literalSearch = q => new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+const groupText = (value, max, required = false) => typeof value === 'string' &&
+  value.length <= max && (!required || !!value.trim());
+const groupIdOK = id => typeof id === 'string' && /^[a-f0-9]{24}$/i.test(id);
+const groupMissing = res => res.status(404).json({error: 'Группа недоступна.'});
+const hasGroupMark = value => communityMarks.accept(value, 'group');
 app.post('/api/groups', authenticateJWT, async (req, res) => {
-  const { name, description, type, avatar, members } = req.body;
-  if (!name) return res.status(400).json({ error: 'Name required' });
-  const allMembers = [...new Set([req.user.username, ...(members || [])])];
+  const { name, description = '', type = 'private', avatar, bannerPlate, members = [] } = req.body || {};
+  if (!groupText(name, 80, true) || !groupText(description, 360) || !['public','private'].includes(type) ||
+      !Array.isArray(members) || members.length > 100 || members.some(n => !groupText(n, 100, true)) ||
+      (bannerPlate !== undefined && !bannerData.isPlate(bannerPlate)) ||
+      (avatar !== undefined && !hasGroupMark(avatar))) {
+    return res.status(400).json({error: 'Проверьте название, описание, доступ и участников.'});
+  }
+  const friends = new Set(req.account.friends || []);
+  const allMembers = [...new Set([req.user.username, ...members])];
+  if (allMembers.some(n => n !== req.user.username && !friends.has(n))) return res.status(400).json({error:'Выберите людей из списка друзей.'});
+  if (allMembers.length !== await User.countDocuments({username:{$in:allMembers}})) return res.status(400).json({error:'Список друзей изменился. Откройте его снова.'});
   const group = new Group({
-    name: name.trim(), description: description || '',
-    avatar: avatar || '👥', type: type || 'private',
+    name: name.trim(), description: description.trim(), avatar: avatar || communityMarks.defaultValue('group'), type, bannerPlate,
     owner: req.user.username, members: allMembers,
     inviteCode: generateInviteCode()
   });
@@ -782,14 +824,16 @@ app.get('/api/groups', authenticateJWT, async (req, res) => {
 });
 
 app.get('/api/groups/public', authenticateJWT, async (req, res) => {
-  const q = req.query.q || '';
-  const groups = await Group.find({ type: 'public', name: new RegExp(q, 'i') })
-    .select('_id name description avatar type members owner');
-  res.json(groups);
+  const q = req.query.q ?? '';
+  if (!groupText(q, 100)) return res.status(400).json({error:'Слишком длинный поиск.'});
+  const groups = await Group.find({ type:'public', name:literalSearch(q) })
+    .select('name description avatar type members').limit(100).lean();
+  res.json(groupListing(groups, req.user.username));
 });
 
 app.post('/api/groups/join', authenticateJWT, async (req, res) => {
-  const { inviteCode } = req.body;
+  const { inviteCode } = req.body || {};
+  if (typeof inviteCode !== 'string' || !/^[0-9a-z]{1,16}$/i.test(inviteCode)) return groupMissing(res);
   const group = await Group.findOne({ inviteCode: inviteCode?.toUpperCase() });
   if (!group) return res.status(404).json({ error: 'Group not found' });
   if (group.members.includes(req.user.username)) return res.status(400).json({ error: 'Already a member' });
@@ -804,12 +848,14 @@ app.post('/api/groups/join', authenticateJWT, async (req, res) => {
 });
 
 app.get('/api/groups/:id/invite', authenticateJWT, async (req, res) => {
+  if (!groupIdOK(req.params.id)) return groupMissing(res);
   const group = await Group.findById(req.params.id);
   if (!group || !group.members.includes(req.user.username)) return res.status(403).json({ error: 'Forbidden' });
   res.json({ inviteCode: group.inviteCode, type: group.type });
 });
 
 app.post('/api/groups/:id/join', authenticateJWT, async (req, res) => {
+  if (!groupIdOK(req.params.id)) return groupMissing(res);
   const group = await Group.findById(req.params.id);
   if (!group) return res.status(404).json({ error: 'Not found' });
   if (group.type !== 'public') return res.status(403).json({ error: 'Private group' });
@@ -820,11 +866,15 @@ app.post('/api/groups/:id/join', authenticateJWT, async (req, res) => {
 });
 
 app.post('/api/groups/:id/leave', authenticateJWT, async (req, res) => {
+  if (!groupIdOK(req.params.id)) return groupMissing(res);
   const group = await Group.findById(req.params.id);
   if (!group) return res.status(404).json({ error: 'Not found' });
+  if (!group.members.includes(req.user.username)) return groupMissing(res);
   if (group.owner === req.user.username) return res.status(400).json({ error: 'Owner cannot leave' });
   await Group.updateOne({ _id: group._id }, { $pull: { members: req.user.username } });
   io.in('user:' + req.account._id).socketsLeave('group:' + group._id);
+  // Close the private folio on every device of the account that just left.
+  io.to('user:' + req.account._id).emit('group_self_left',{groupId:String(group._id)});
   for (const member of group.members) {
     const u = await User.findOne({ username: member });
     if (u && u.socketId) io.to(u.socketId).emit('group_member_left', { groupId: group._id, username: req.user.username });
@@ -833,13 +883,22 @@ app.post('/api/groups/:id/leave', authenticateJWT, async (req, res) => {
 });
 
 app.patch('/api/groups/:id', authenticateJWT, async (req, res) => {
+  if (!groupIdOK(req.params.id)) return groupMissing(res);
   const group = await Group.findById(req.params.id);
   if (!group) return res.status(404).json({ error: 'Not found' });
   if (group.owner !== req.user.username) return res.status(403).json({ error: 'Only owner can update' });
-  const { name, description, avatar, bannerColor } = req.body;
-  if (name) group.name = name;
-  if (description !== undefined) group.description = description;
-  if (avatar) group.avatar = avatar;
+  const { name, description, avatar, bannerColor, bannerPlate } = req.body || {};
+  if ((name !== undefined && name !== group.name && !groupText(name, 80, true)) ||
+      (description !== undefined && description !== group.description && !groupText(description, 360)) ||
+      (avatar !== undefined && avatar !== group.avatar && !hasGroupMark(avatar)) ||
+      (bannerPlate !== undefined && !bannerData.isPlate(bannerPlate)) ||
+      (bannerColor !== undefined && !bannerData.isColor(bannerColor))) {
+    return res.status(400).json({error:'Проверьте поля и оформление группы.'});
+  }
+  if (name !== undefined) group.name = name.trim();
+  if (description !== undefined) group.description = description.trim();
+  if (avatar !== undefined) group.avatar = avatar;
+  if (bannerPlate !== undefined) group.bannerPlate = bannerPlate;
   if (bannerColor !== undefined) group.bannerColor = bannerColor;
   await group.save();
   for (const member of group.members) {
@@ -850,6 +909,7 @@ app.patch('/api/groups/:id', authenticateJWT, async (req, res) => {
 });
 
 app.delete('/api/groups/:id', authenticateJWT, async (req, res) => {
+  if (!groupIdOK(req.params.id)) return groupMissing(res);
   const group = await Group.findById(req.params.id);
   if (!group) return res.status(404).json({ error: 'Not found' });
   if (group.owner !== req.user.username) return res.status(403).json({ error: 'Only owner can delete' });
@@ -862,10 +922,52 @@ app.delete('/api/groups/:id', authenticateJWT, async (req, res) => {
   res.json({ message: 'Group deleted' });
 });
 
+// A group's profile fetches only the roster visible to that member, not the global directory.
+app.get('/api/groups/:id/profile', authenticateJWT, async (req, res) => {
+  if (!groupIdOK(req.params.id)) return groupMissing(res);
+  const group = await Group.findOne({_id:req.params.id, members:req.user.username}).lean();
+  if (!group) return groupMissing(res);
+  const roster = await User.find({username:{$in:group.members}},'username displayName color avatar online -_id').lean();
+  res.json({group, roster});
+});
+
+app.get('/api/groups/:id/agenda', authenticateJWT, async (req,res) => {
+  if (!groupIdOK(req.params.id)) return groupMissing(res);
+  const g = await Group.findOne({_id:req.params.id, members:req.user.username},
+    'name owner +agendaCards +agendaRevision').lean();
+  if (!g) return groupMissing(res);
+  res.json({name:g.name, canEdit:g.owner===req.user.username, revision:g.agendaRevision || 0, cards:g.agendaCards || []});
+});
+
+app.put('/api/groups/:id/agenda', authenticateJWT, async (req,res) => {
+  if (!groupIdOK(req.params.id)) return groupMissing(res);
+  const identity = {_id:req.params.id, members:req.user.username};
+  const existing = await Group.findOne(identity, 'owner').lean();
+  if (!existing) return groupMissing(res);
+  if (existing.owner!==req.user.username) return res.status(403).json({error:'Менять повестку может только владелец.'});
+  const {revision, cards} = req.body || {};
+  if (!Number.isSafeInteger(revision) || revision<0 || !Array.isArray(cards) || cards.length>5 ||
+      cards.some(c=>!c || !groupText(c.text,140,true) || typeof c.done!=='boolean')) {
+    return res.status(400).json({error:'Добавьте до пяти тем. В каждой от 1 до 140 символов.'});
+  }
+  // Old groups have no revision until the first edit. Two stale drafts cannot silently overwrite one another.
+  const gate = revision===0 ? {$or:[{agendaRevision:0},{agendaRevision:{$exists:false}}]} : {agendaRevision:revision};
+  const updated = await Group.findOneAndUpdate({...identity, owner:req.user.username,...gate},
+    {$set:{agendaCards:cards.map(c=>({text:c.text.trim(),done:c.done}))},$inc:{agendaRevision:1}},
+    {new:true,projection:'name +agendaRevision +agendaCards'}).lean();
+  if (!updated) return res.status(409).json({error:'Повестка уже изменилась. Обновите её перед сохранением.'});
+  io.to('group:'+updated._id).emit('group_agenda_changed',{groupId:String(updated._id),revision:updated.agendaRevision});
+  res.json({name:updated.name,canEdit:true,revision:updated.agendaRevision,cards:updated.agendaCards});
+});
+
 app.post('/api/groups/:id/invite', authenticateJWT, async (req, res) => {
-  const { username } = req.body;
+  if (!groupIdOK(req.params.id)) return groupMissing(res);
+  const { username } = req.body || {};
   const group = await Group.findById(req.params.id);
-  if (!group || !group.members.includes(req.user.username)) return res.status(403).json({ error: 'Forbidden' });
+  if (!group || !group.members.includes(req.user.username) || group.owner !== req.user.username)
+    return res.status(403).json({ error: 'Forbidden' });
+  if (!groupText(username,100,true) || !req.account.friends.includes(username))
+    return res.status(400).json({ error: 'Выберите друга.' });
   if (group.members.includes(username)) return res.status(400).json({ error: 'Already a member' });
   const target = await User.findOne({ username });
   if (!target) return res.status(404).json({ error: 'User not found' });
@@ -881,9 +983,10 @@ app.post('/api/groups/:id/invite', authenticateJWT, async (req, res) => {
 });
 
 app.get('/api/groups/:id/messages', authenticateJWT, async (req, res) => {
+  if (!groupIdOK(req.params.id)) return groupMissing(res);
   const group = await Group.findById(req.params.id);
   if (!group) return res.status(404).json({ error: 'Not found' });
-  if (group.type === 'private' && !group.members.includes(req.user.username)) return res.status(403).json({ error: 'Forbidden' });
+  if (!group.members.includes(req.user.username)) return res.status(403).json({ error: 'Forbidden' });
   await sendTimeline(req, res, Message, { groupId: group._id, deleted: false }, 'timestamp', 100);
 });
 
@@ -902,21 +1005,23 @@ app.get('/api/admin/users', authenticateJWT, requireAdmin, async (req, res) => {
 app.delete('/api/admin/users/:username', authenticateJWT, requireAdmin, async (req, res) => {
   const { username } = req.params;
   if (username === ADMIN_USERNAME) return res.status(400).json({ error: 'Cannot delete admin' });
-  const removed = await User.findOneAndDelete({ username });
-  if (removed) {
-    closeAccountSessions(removed);
-    await rooms.dropAccount(removed);
-  }
+  const removed = await User.findOne({ username });
+  if (!removed) return res.status(404).json({error:'Пользователь не найден.'});
+  await detachChannelIdentity(removed);
   await Message.deleteMany({ $or: [{ from: username }, { to: username }] });
   await Group.updateMany({ members: username }, { $pull: { members: username } });
   await Group.deleteMany({ owner: username });
   await User.updateMany({}, { $pull: { friends: username, friendRequests: username } });
+  await User.deleteOne({_id:removed._id});
+  closeAccountSessions(removed);
+  await rooms.dropAccount(removed);
   res.json({ message: 'User deleted' });
 });
 app.get('/api/admin/groups', authenticateJWT, requireAdmin, async (req, res) => {
   res.json(await Group.find({}).sort({ _id: -1 }));
 });
 app.delete('/api/admin/groups/:id', authenticateJWT, requireAdmin, async (req, res) => {
+  if (!groupIdOK(req.params.id)) return groupMissing(res);
   const group = await Group.findById(req.params.id);
   if (!group) return res.status(404).json({ error: 'Not found' });
   await Message.deleteMany({ groupId: group._id });
@@ -1255,9 +1360,16 @@ io.on('connection', async (socket) => {
   });
 });
 
+// Reject malformed IDs before any Mongoose query.
+app.use(['/api/channels/:id', '/api/posts/:id'], (req,res,next) => {
+  res.set('Cache-Control', 'no-store');
+  if (!mongoose.isObjectIdOrHexString(req.params.id)) return res.status(404).json({error:'Не найдено.'});
+  next();
+});
 // Реакции на пост
 app.post('/api/posts/:id/react', authenticateJWT, async (req, res) => {
-  const { emoji } = req.body;
+  const { emoji } = req.body || {};
+  if (!['❤️','🔥','👍','😂','😮','😢','👏','🎉'].includes(emoji)) return res.status(400).json({error:'Неизвестная реакция.'});
   const post = await Post.findById(req.params.id);
   if (!post) return res.status(404).json({ error: 'Not found' });
   if (!post.reactions) post.reactions = [];
@@ -1277,10 +1389,10 @@ app.post('/api/posts/:id/react', authenticateJWT, async (req, res) => {
   // Шлём всем подписчикам обновление реакций
   const ch = await Channel.findById(post.channelId);
   if (ch) {
-    for (const sub of ch.subscribers) {
-      const u = await User.findOne({ username: sub });
-      if (u && u.socketId) io.to(u.socketId).emit('post_reaction_updated', { postId: String(post._id), reactions: post.reactions });
-    }
+    const users = await User.find({username:{$in:ch.subscribers}}).select('_id').lean();
+    if (users.length) io.to(users.map(u=>'user:'+u._id)).emit('post_reaction_updated', {
+      postId: String(post._id), reactions: post.reactions
+    });
   }
   res.json({ reactions: post.reactions });
 });
@@ -1296,7 +1408,7 @@ app.delete('/api/posts/:id', authenticateJWT, async (req, res) => {
   const post = await Post.findById(req.params.id);
   if (!post) return res.status(404).json({ error: 'Not found' });
   const ch = await Channel.findById(post.channelId);
-  if (!ch || ch.owner !== req.user.username) return res.status(403).json({ error: 'Only owner' });
+  if (!channelOwnedBy(ch,req.account)) return res.status(403).json({ error: 'Only owner' });
   await Comment.deleteMany({ postId: post._id });
   await Post.findByIdAndDelete(post._id);
   res.json({ ok: true });
@@ -1306,7 +1418,7 @@ app.delete('/api/posts/:id', authenticateJWT, async (req, res) => {
 app.get('/api/channels/:id/stats', authenticateJWT, async (req, res) => {
   const ch = await Channel.findById(req.params.id);
   if (!ch) return res.status(404).json({ error: 'Not found' });
-  if (ch.owner !== req.user.username) return res.status(403).json({ error: 'Only owner' });
+  if (!channelOwnedBy(ch,req.account)) return res.status(403).json({ error: 'Only owner' });
   const posts = await Post.find({ channelId: ch._id });
   const totalViews = posts.reduce((a, p) => a + (p.views || 0), 0);
   const totalLikes = posts.reduce((a, p) => a + p.likes.length, 0);
@@ -1316,31 +1428,92 @@ app.get('/api/channels/:id/stats', authenticateJWT, async (req, res) => {
 
 // Поиск каналов и групп
 app.get('/api/search', authenticateJWT, async (req, res) => {
-  const q = req.query.q || '';
+  const q = req.query.q ?? '';
+  if (!groupText(q, 100)) return res.status(400).json({error:'Слишком длинный поиск.'});
   if (!q) return res.json({ users: [], groups: [], channels: [] });
-  const re = new RegExp(q, 'i');
+  const re = literalSearch(q);
   const users = await User.find({ username: { $ne: req.user.username }, $or: [{ username: re }, { displayName: re }], emailVerified: true }).select('username displayName avatar color online').limit(10);
-  const groups = await Group.find({ name: re, type: 'public' }).limit(10);
+  const listed = await Group.find({ name: re, type: 'public' }).select('name description avatar type members').limit(10).lean();
+  const groups = groupListing(listed, req.user.username);
   const channels = await Channel.find({ name: re }).limit(10);
-  res.json({ users, groups, channels });
+  res.json({ users, groups, channels: channels.map(ch => channelSummary(ch,req.account)) });
 });
 
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => console.log(`🚀 Server running on port ${PORT}`));
 
 // ========== CHANNELS ==========
+const channelMarks = require('./lib/community-marks');
+const channelBanners = require('./public/bureau-banners');
+function channelOwnedBy(ch, account) {
+  if (!ch || !account || !ch.owner || ch.owner !== account.username) return false;
+  return ch.ownerId ? String(ch.ownerId) === String(account._id) : !account.requiresChannelSubject;
+}
+async function detachChannelIdentity(account, registering = false) {
+  const username = account.username;
+  const oldOwnership = registering ? {owner:username,ownerId:{$ne:account._id}} :
+    {owner:username,$or:[{ownerId:account._id},{ownerId:null}]};
+  // Keep the publication and its history readable. No reassignment to a new account.
+  await Channel.updateMany(oldOwnership,{$set:{owner:null,ownerId:null}});
+  await Channel.updateMany({subscribers:username,...(registering?{ownerId:{$ne:account._id}}:{})},
+    {$pull:{subscribers:username}});
+}
+function channelSummary(ch,account) {
+  const { subscribers, ownerId, ...details } = ch.toObject();
+  if (details.owner===account.username && !channelOwnedBy(ch,account)) details.owner=null;
+  return { ...details, subscriberCount:subscribers.length, subscribed:subscribers.includes(account.username) };
+}
+function cleanPressFields(body, creating = false, original = {}) {
+  const out = {};
+  const bad = text => {throw new Error(text);};
+  if (!body || typeof body !== 'object' || Array.isArray(body)) bad('Проверьте поля издания.');
+  if (creating || body.name !== undefined) {
+    if (typeof body.name !== 'string' || !body.name.trim() || (body.name.trim().length > 70 && body.name !== original.name)) bad('Введите название: до 70 знаков.');
+    out.name = body.name.trim();
+  }
+  if (body.description !== undefined) {
+    if (typeof body.description !== 'string' || (body.description.trim().length > 280 && body.description !== original.description)) bad('Описание: до 280 знаков.');
+    out.description = body.description.trim();
+  }
+  if (body.sections !== undefined) {
+    const labels = body.sections;
+    if (!Array.isArray(labels) || labels.length > 6) bad('Можно добавить до шести рубрик.');
+    out.sections = labels.map(label => {
+      if (typeof label !== 'string' || !label.trim() || label.trim().length > 24 || /[,;\n\r]/.test(label)) bad('Длина рубрики: от 1 до 24 знаков, без разделителей.');
+      return label.trim();
+    });
+    if (new Set(out.sections.map(label=>label.toLocaleLowerCase('ru'))).size !== out.sections.length) bad('Названия рубрик не должны повторяться.');
+  }
+  if (body.bannerPlate !== undefined) {
+    if (!channelBanners.isPlate(body.bannerPlate)) bad('Укажите эстамп из каталога.');
+    out.bannerPlate = body.bannerPlate;
+  }
+  if (body.avatar !== undefined && body.avatar !== original.avatar) {
+    if (!channelMarks.accept(body.avatar,'channel')) bad('Неизвестный знак канала.');
+    out.avatar = body.avatar;
+  } else if (creating) out.avatar = channelMarks.defaultValue('channel');
+  if (body.bannerColor !== undefined && body.bannerColor !== original.bannerColor) {
+    if (!channelBanners.isColor(body.bannerColor)) bad('Неизвестный цвет обложки.');
+    out.bannerColor = body.bannerColor;
+  }
+  return out;
+}
 const ChannelSchema = new mongoose.Schema({
   name: { type: String, required: true },
   description: { type: String, default: '' },
   avatar: { type: String, default: '📢' },
   bannerColor: { type: String, default: '' },
-  owner: { type: String, required: true },
+  bannerPlate: { type: String, default: '' },
+  sections: { type: [String], default: [] },
+  owner: { type: String, default: null },
+  ownerId: { type: mongoose.Schema.Types.ObjectId, default: null },
   subscribers: [{ type: String }],
   createdAt: { type: Date, default: Date.now }
 });
 const PostSchema = new mongoose.Schema({
   channelId: { type: mongoose.Schema.Types.ObjectId, required: true },
   text: { type: String, default: '' },
+  section: { type: String, default: '' },
   imageUrl: { type: String, default: null },
   likes: [{ type: String }],
   reactions: [{ emoji: String, users: [String] }],
@@ -1357,6 +1530,7 @@ const CommentSchema = new mongoose.Schema({
   createdAt: { type: Date, default: Date.now }
 });
 PostSchema.index({ channelId: 1, createdAt: -1, _id: -1 });
+PostSchema.index({ channelId: 1, section: 1, createdAt: -1, _id: -1 });
 CommentSchema.index({ postId: 1, createdAt: 1 });
 const Channel = mongoose.model('Channel', ChannelSchema);
 const Post = mongoose.model('Post', PostSchema);
@@ -1364,34 +1538,52 @@ const Comment = mongoose.model('Comment', CommentSchema);
 
 app.get('/api/channels', authenticateJWT, async (req, res) => {
   const channels = await Channel.find({ subscribers: req.user.username }).sort({ createdAt: -1 });
-  res.json(channels);
+  res.set('Cache-Control', 'no-store').json(channels.map(ch => channelSummary(ch,req.account)));
 });
 app.post('/api/channels', authenticateJWT, async (req, res) => {
-  const { name, description, avatar } = req.body;
-  if (!name) return res.status(400).json({ error: 'Name required' });
-  const ch = new Channel({ name, description: description||'', avatar: avatar||'📢', owner: req.user.username, subscribers: [req.user.username] });
+  let fields;
+  try { fields = cleanPressFields(req.body, true); } catch (e) { return res.status(400).json({error:e.message}); }
+  const ch = new Channel({ ...fields, owner: req.user.username, ownerId:req.account._id, subscribers: [req.user.username] });
   await ch.save();
-  res.json(ch);
+  res.json(channelSummary(ch,req.account));
 });
 app.post('/api/channels/:id/subscribe', authenticateJWT, async (req, res) => {
   const ch = await Channel.findById(req.params.id);
   if (!ch) return res.status(404).json({ error: 'Not found' });
-  const idx = ch.subscribers.indexOf(req.user.username);
-  if (idx === -1) ch.subscribers.push(req.user.username);
-  else ch.subscribers.splice(idx, 1);
-  await ch.save();
-  res.json({ subscribed: idx === -1, count: ch.subscribers.length });
+  if (channelOwnedBy(ch,req.account)) return res.status(403).json({error:'Владелец остаётся подписчиком канала.'});
+  const name = req.user.username;
+  const subscribe = typeof req.body?.subscribed === 'boolean' ? req.body.subscribed : !ch.subscribers.includes(name);
+  const updated = await Channel.findByIdAndUpdate(ch._id, subscribe ? {$addToSet:{subscribers:name}} : {$pull:{subscribers:name}}, {new:true});
+  if (!updated) return res.status(404).json({error:'Канал не найден.'});
+  res.json({ subscribed: updated.subscribers.includes(name), count: updated.subscribers.length });
 });
 app.get('/api/channels/:id/posts', authenticateJWT, async (req, res) => {
   if (!mongoose.isObjectIdOrHexString(req.params.id)) return res.status(404).json({ error: 'Канал не найден.' });
-  await sendTimeline(req, res, Post, { channelId: req.params.id }, 'createdAt', 50);
+  const filter = { channelId: req.params.id };
+  if (req.query.section !== undefined) {
+    if (typeof req.query.section !== 'string' || !req.query.section.trim() || req.query.section.length > 24)
+      return res.status(400).json({error:'Неизвестная рубрика.'});
+    filter.section = req.query.section.trim();
+  }
+  await sendTimeline(req, res, Post, filter, 'createdAt', 50);
 });
 app.post('/api/channels/:id/posts', authenticateJWT, async (req, res) => {
   const ch = await Channel.findById(req.params.id);
   if (!ch) return res.status(404).json({ error: 'Not found' });
-  if (ch.owner !== req.user.username) return res.status(403).json({ error: 'Only owner can post' });
-  const { text, imageUrl } = req.body;
-  const post = new Post({ channelId: ch._id, text: text||'', imageUrl: imageUrl||null });
+  if (!channelOwnedBy(ch,req.account)) return res.status(403).json({ error: 'Only owner can post' });
+  const { text = '', imageUrl = null, section = '' } = req.body || {};
+  if (typeof text !== 'string' || text.length > 20000) return res.status(400).json({error:'В выпуске может быть до 20 000 знаков.'});
+  if (imageUrl !== null) {
+    if (typeof imageUrl !== 'string' || !/^\/uploads\/[a-f0-9-]{36}\.(?:jpg|jpeg|png|gif|webp)$/.test(imageUrl))
+      return res.status(400).json({error:'Прикрепите фотографию из файла.'});
+    const image = await mongoose.connection.db.collection('meshtUploads.files').findOne({
+      filename:imageUrl.slice(9), 'metadata.ownerId':req.account._id
+    }, {projection:{_id:1}});
+    if (!image) return res.status(400).json({error:'Фотография не найдена. Загрузите файл снова.'});
+  }
+  if (typeof section !== 'string' || (section && !ch.sections.includes(section))) return res.status(400).json({error:'Рубрика не входит в оглавление этого канала.'});
+  if (!text.trim() && !imageUrl) return res.status(400).json({error:'Добавьте текст или фотографию.'});
+  const post = new Post({ channelId: ch._id, text: text.trim(), imageUrl: imageUrl||null, section });
   await post.save();
   const published = { ...post.toObject(), commentCount: 0 };
   const subscribers = await User.find({ username: { $in: ch.subscribers } }).select('_id').lean();
@@ -1414,8 +1606,9 @@ app.get('/api/posts/:id/comments', authenticateJWT, async (req, res) => {
   res.json(comments);
 });
 app.post('/api/posts/:id/comments', authenticateJWT, async (req, res) => {
-  const { text } = req.body;
-  if (!text) return res.status(400).json({ error: 'Text required' });
+  const { text } = req.body || {};
+  if (typeof text !== 'string' || !text.trim() || text.length > 20000) return res.status(400).json({ error:'Проверьте текст комментария.' });
+  if (!await Post.exists({_id:req.params.id})) return res.status(404).json({error:'Выпуск не найден.'});
   const user = await User.findOne({ username: req.user.username });
   const comment = new Comment({ postId: req.params.id, from: req.user.username, displayName: user.displayName||'', avatar: user.avatar||'😀', color: user.color||'#6ab0f3', text });
   await comment.save();
@@ -1425,7 +1618,7 @@ app.post('/api/posts/:id/comments', authenticateJWT, async (req, res) => {
 app.delete('/api/channels/:id/posts/clear', authenticateJWT, async (req, res) => {
   const ch = await Channel.findById(req.params.id);
   if (!ch) return res.status(404).json({ error: 'Not found' });
-  if (ch.owner !== req.user.username) return res.status(403).json({ error: 'Only owner' });
+  if (!channelOwnedBy(ch,req.account)) return res.status(403).json({ error: 'Only owner' });
   const posts = await Post.find({ channelId: ch._id });
   await Comment.deleteMany({ postId: { $in: posts.map(p => p._id) } });
   await Post.deleteMany({ channelId: ch._id });
@@ -1435,21 +1628,20 @@ app.delete('/api/channels/:id/posts/clear', authenticateJWT, async (req, res) =>
 app.patch('/api/channels/:id', authenticateJWT, async (req, res) => {
   const ch = await Channel.findById(req.params.id);
   if (!ch) return res.status(404).json({ error: 'Not found' });
-  if (ch.owner !== req.user.username) return res.status(403).json({ error: 'Forbidden' });
-  if (req.body.avatar) ch.avatar = req.body.avatar;
-  if (req.body.name) ch.name = req.body.name;
-  if (req.body.description !== undefined) ch.description = req.body.description;
-  if (req.body.bannerColor !== undefined) ch.bannerColor = req.body.bannerColor;
+  if (!channelOwnedBy(ch,req.account)) return res.status(403).json({ error: 'Forbidden' });
+  try { Object.assign(ch,cleanPressFields(req.body, false, ch)); }
+  catch(e){ return res.status(400).json({error:e.message}); }
   await ch.save();
-  res.json(ch);
+  res.json(channelSummary(ch,req.account));
 });
 
 app.delete('/api/channels/:id', authenticateJWT, async (req, res) => {
   const ch = await Channel.findById(req.params.id);
   if (!ch) return res.status(404).json({ error: 'Not found' });
-  if (ch.owner !== req.user.username) return res.status(403).json({ error: 'Only owner' });
-  await Post.deleteMany({ channelId: ch._id });
-  await Comment.deleteMany({ postId: { $in: (await Post.find({ channelId: ch._id })).map(p => p._id) } });
+  if (!channelOwnedBy(ch,req.account)) return res.status(403).json({ error: 'Only owner' });
+  const postIds = await Post.distinct('_id',{channelId:ch._id});
+  await Comment.deleteMany({postId:{$in:postIds}});
+  await Post.deleteMany({channelId:ch._id});
   await Channel.findByIdAndDelete(ch._id);
   res.json({ ok: true });
 });

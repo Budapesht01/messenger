@@ -23,11 +23,13 @@
     <link rel="stylesheet" href="/mesht-settings.css?v=1">
     <script src="/mesht-preferences.js?v=edition16"></script>
     <script src="/mesht-dialogs.js?v=1"></script>
-    <script defer src="/mesht-mobile.js?v=2"></script>
-    <link rel="stylesheet" href="/banner-gallery.css?v=1">
+    <script defer src="/mesht-mobile.js?v=community17"></script>
+    <script src="/bureau-banners.js?v=community17"></script>
+    <link rel="stylesheet" href="/banner-gallery.css?v=community17">
     <script defer src="/banner-plates-index.js?v=1"></script>
-    <script defer src="/banner-gallery.js?v=1"></script>
+    <script defer src="/banner-gallery.js?v=community17"></script>
     <link rel="stylesheet" href="/mesht-edition.css?v=1">
+    <link rel="stylesheet" href="/mesht-groups.css?v=community17">
 </head>
 <body>
 
@@ -201,8 +203,8 @@
                 <div class="groups-toolbar">
                     <button class="primary-btn small-btn" style="width:100%; margin-bottom:8px;" onclick="openCreateGroupModal()">Создать группу</button>
                     <div class="join-code-row">
-                        <input type="text" id="joinCodeInput" aria-label="Код приглашения" placeholder="Код приглашения...">
-                        <button onclick="joinByCode()" class="join-code-btn" title="Войти по коду">→</button>
+                        <input type="text" id="joinCodeInput" maxlength="16" aria-label="Код приглашения" placeholder="Код приглашения...">
+                        <button onclick="joinByCode()" class="join-code-btn" aria-label="Войти по коду" title="Войти по коду">→</button>
                     </div>
                 </div>
                 <div id="groupsList"></div>
@@ -213,7 +215,7 @@
             <!-- Поиск пользователей -->
             <div class="tab-content" id="search-tab">
                 <div class="search-box-wrap">
-                    <input type="text" id="searchUserInput" aria-label="Поиск людей, групп и каналов" placeholder="Поиск людей, групп, каналов..." class="search-box-input" autocomplete="off">
+                    <input type="text" id="searchUserInput" maxlength="100" aria-label="Поиск людей, групп и каналов" placeholder="Поиск людей, групп, каналов..." class="search-box-input" autocomplete="off">
                 </div>
                 <div class="search-filter-btns">
                     <button class="search-filter-btn active" data-filter="all">Все</button>
@@ -238,7 +240,7 @@
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" width="48" height="48" style="color:var(--text-secondary); opacity:0.4;"><path d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
                         <div style="margin-top:12px; color:var(--text-secondary); font-size:14px;">Выберите канал</div>
                     </div>
-                    
+
             </div>
 
             <!-- Запросы -->
@@ -321,10 +323,11 @@
                     </button>
                     <button class="chat-call-btn" id="quickCall" hidden onclick="startCall(currentChat)" title="Позвонить"><svg class="glyph" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h3l2 5-2.5 2.5a15 15 0 0 0 6 6L16 14l5 2v3c0 1.5-1 2-2.5 2A17 17 0 0 1 3 5.5C3 4 3.5 3 5 3Z"/></svg></button>
                     <div class="chat-menu-wrap" id="groupMenuWrap" style="display:none; position:relative;">
-                        <button class="chat-call-btn" onclick="toggleGroupMenu()" title="Действия">
+                        <button class="chat-call-btn" onclick="toggleGroupMenu()" aria-expanded="false" aria-controls="groupDropdown" title="Действия группы">
                             <svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
                         </button>
                         <div class="chat-dropdown" id="groupDropdown">
+                            <button class="chat-dropdown-item" type="button" onclick="closeGroupMenu();MeshtGroups.openAgenda()">Повестка группы</button>
                             <button class="chat-dropdown-item" onclick="showGroupInfo(); closeGroupMenu()">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="15" height="15"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
                                 О группе
@@ -402,13 +405,10 @@
                         <button id="channelBackBtn" aria-label="К каналам" class="mobile-only" onclick="closeChat()" style="background:none;border:none;cursor:pointer;color:var(--accent);padding:4px 8px 4px 0;display:none;align-items:center;flex-shrink:0;">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" width="22" height="22"><polyline points="15 18 9 12 15 6"/></svg>
                         </button>
-                        <button onclick="openChannelProfile()" style="background:none;border:none;cursor:pointer;padding:0;display:flex;align-items:center;gap:10px;flex:1;min-width:0;text-align:left;">
-    <span id="channelViewAvatar" style="font-size:22px; width:44px; height:44px; display:flex; align-items:center; justify-content:center; background:rgba(85,136,204,0.12); border:1px solid rgba(85,136,204,0.2); border-radius:12px; flex-shrink:0;">📢</span>
-    <div style="flex:1; min-width:0;">
-        <div id="channelViewName" style="font-weight:700; font-size:15px; color:var(--text-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></div>
-        <div id="channelViewSubs" style="font-size:12px; color:var(--text-secondary); margin-top:1px;"></div>
-    </div>
-</button>
+                        <button class="press-header-title" type="button" onclick="openChannelProfile()" aria-label="Открыть сведения о канале">
+                            <span id="channelViewAvatar" class="press-badge" aria-hidden="true"></span>
+                            <span class="press-header-copy"><span id="channelRole">Издание</span><strong id="channelViewName"></strong><small id="channelViewSubs"></small></span>
+                        </button>
                         <div style="display:flex; gap:6px; align-items:center; flex-shrink:0;">
                             <button id="channelSubBtn" class="primary-btn" onclick="toggleSubscribe()" style="padding:7px 16px; font-size:13px; border-radius:10px; display:none;"></button>
                             <!-- Скрытые кнопки, управляются из JS — теперь через меню -->
@@ -417,10 +417,11 @@
                             <button id="channelDeleteBtn" style="display:none;"></button>
                             <!-- 3-dot menu для канала -->
                             <div class="chat-menu-wrap" id="channelMenuWrap" style="position:relative; display:none;">
-                                <button class="chat-call-btn" onclick="toggleChannelMenu()" title="Управление каналом">
+                                <button class="chat-call-btn" onclick="toggleChannelMenu()" aria-expanded="false" aria-controls="channelDropdown" aria-label="Меню редакции" title="Меню редакции">
                                     <svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>
                                 </button>
                                 <div class="chat-dropdown" id="channelDropdown">
+                                    <button class="chat-dropdown-item" onclick="closeChannelMenu();openChannelManage()">Настроить издание</button>
                                     <button class="chat-dropdown-item" onclick="openChannelStats(); closeChannelMenu()">
                                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="15" height="15"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
                                         Статистика
@@ -438,8 +439,13 @@
                             </div>
                         </div>
                     </div>
+                    <button class="press-imprint" id="channelImprint" type="button" onclick="openChannelProfile()" hidden aria-label="Об издании: обложка и описание">
+                        <span id="channelImprintArt" hidden aria-hidden="true"></span><span class="press-imprint-copy"><small>Об издании</small><span id="channelImprintExcerpt"></span></span><svg aria-hidden="true" focusable="false" class="press-arrow" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 13 13 3M5 3h8v8"/></svg>
+                    </button>
+                    <nav id="channelSectionNav" aria-label="Оглавление канала"></nav>
                     <div id="channelPostsList" class="channel-posts-area"></div>
                     <!-- Строка публикации — идентична inputArea, показывается только владельцу -->
+                    <div id="pressComposerTag" hidden><label for="channelSectionSelect">Публикация</label><select id="channelSectionSelect" aria-label="Рубрика публикации"></select></div>
                     <div id="postEditor" class="input-area" style="display:none; flex-shrink:0; position:relative;">
                         <div class="post-attachment" hidden>
                             <img id="postImagePreview" alt="Предпросмотр вложения">
@@ -457,7 +463,7 @@
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"/></svg>
                         </button>
                         <input type="file" id="postImageInput" accept="image/*" style="display:none;" onchange="previewPostImage(this)">
-                        <textarea rows="1" id="postTextInput" aria-label="Текст публикации" placeholder="Сообщение..." enterkeyhint="send"></textarea>
+                        <textarea rows="1" id="postTextInput" aria-label="Текст публикации" maxlength="20000" placeholder="Написать выпуск…" enterkeyhint="send"></textarea>
                         <button id="postSendBtn" aria-label="Опубликовать" class="send-btn" onclick="submitPost()">
                             <svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><path d="M2 21l21-9L2 3v7l15 2-15 2v7z"/></svg>
                         </button>
@@ -467,60 +473,57 @@
         </div>
     </div>
 
-    <!-- ===== МОДАЛКА: Создать группу ===== -->
-    <div class="modal-overlay" id="createGroupModal">
-        <div class="modal-card">
-            <div class="modal-header">
-                <h3>Создать группу</h3>
-                <button class="modal-close" aria-label="Закрыть" onclick="closeCreateGroupModal()">✕</button>
-            </div>
-            <div class="modal-body">
-                <div class="modal-avatar-row">
-                    <div class="avatar-preview large" id="groupAvatarPreview">👥</div>
-                    <button class="secondary-btn" id="pickGroupAvatarBtn">Выбрать эмодзи</button>
-                </div>
-                <div class="group-avatar-panel" id="groupAvatarPanel" style="display:none;">
-                    <div style="display:grid;grid-template-columns:repeat(8,1fr);gap:6px;max-height:160px;overflow-y:auto;">
-                        <!-- эмодзи заполнятся из JS -->
-                    </div>
-                </div>
-                <input type="text" id="newGroupName" placeholder="Название группы *" class="modal-input">
-                <input type="text" id="newGroupDesc" placeholder="Описание (необязательно)" class="modal-input">
-                <div class="modal-type-selector">
-                    <label class="type-option">
-                        <input type="radio" name="groupType" id="groupTypeSelect" value="private" checked>
-                        <div class="type-card">
-                            <span class="type-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg></span>
-                            <span class="type-label">Закрытая</span>
-                            <span class="type-desc">Только по коду приглашения</span>
-                        </div>
-                    </label>
-                    <label class="type-option">
-                        <input type="radio" name="groupType" value="public">
-                        <div class="type-card">
-                            <span class="type-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/></svg></span>
-                            <span class="type-label">Публичная</span>
-                            <span class="type-desc">Видна в поиске групп</span>
-                        </div>
-                    </label>
-                </div>
-                <div class="members-section">
-                    <div class="members-label">Добавить друзей:</div>
-                    <div id="groupMemberCheckboxes"></div>
-                </div>
-            </div>
-            <div class="modal-footer">
-                <button class="secondary-btn" onclick="closeCreateGroupModal()">Отмена</button>
-                <button class="primary-btn" onclick="createGroup()">Создать</button>
-            </div>
+    <!-- Группа: редакционная карточка и лист участников -->
+    <div class="modal-overlay" id="createGroupModal" role="dialog" aria-modal="true" aria-labelledby="groupCreateTitle">
+      <form class="modal-card mg-sheet" id="groupCreateForm" novalidate>
+        <header class="mg-head"><div><p class="mg-eyebrow">БЮРО ПЕРЕПИСКИ / ГРУППЫ</p><h2 id="groupCreateTitle">Новая группа</h2></div>
+          <button type="button" class="modal-close" aria-label="Закрыть" onclick="closeCreateGroupModal()">✕</button></header>
+        <div class="mg-scroll">
+          <div class="mg-proof"><span class="mg-registration" aria-hidden="true">⌖</span>
+            <div class="mg-proof-mark" id="groupAvatarPreview" aria-hidden="true"></div>
+            <div><small id="mgProofMeta">Закрытая группа · 1 участник</small><strong id="mgProofName">Ваша группа</strong></div>
+            <button type="button" class="mg-textbtn" id="pickGroupAvatarBtn">Герб<span aria-hidden="true"> ↗</span></button>
+          </div>
+          <details class="mg-jacket"><summary>Эстамп обложки</summary>
+            <label for="mgCreatePlate">Выберите эстамп для карточки</label>
+            <select class="modal-input" id="mgCreatePlate"></select><div id="mgCreatePreview" class="mg-print" hidden></div>
+          </details>
+          <div class="mg-fields">
+            <label for="newGroupName">Название <span id="mgNameCount">0 / 80</span></label>
+            <input id="newGroupName" class="modal-input" maxlength="80" autocomplete="off" placeholder="Например, Клуб ночного кино" aria-required="true" aria-describedby="mgCreateStatus">
+            <label for="newGroupDesc">Описание <span>необязательно</span></label>
+            <textarea id="newGroupDesc" class="modal-input" maxlength="360" rows="2" placeholder="Что вас объединяет?"></textarea>
+          </div>
+          <fieldset class="mg-access"><legend>Кто может вступить</legend>
+            <label><input type="radio" name="groupType" id="groupTypeSelect" value="private" checked><span><b>По приглашению</b><small>Не видна в поиске</small></span></label>
+            <label><input type="radio" name="groupType" value="public"><span><b>Все желающие</b><small>Видна в поиске</small></span></label>
+          </fieldset>
+          <section aria-labelledby="mgRosterTitle" class="mg-roster"><header><h3 id="mgRosterTitle">Пригласить друзей</h3><span id="mgSelectedCount">0</span></header>
+            <input id="mgMemberSearch" class="modal-input" type="search" aria-label="Найти друга" placeholder="Найти друга" autocomplete="off">
+            <div id="groupMemberCheckboxes"></div><p class="mg-note" id="mgMembersStatus" role="status"></p></section>
         </div>
+        <footer class="mg-footer"><p id="mgCreateStatus" role="status"></p><button class="primary-btn" id="mgSubmit" type="submit">Создать группу <span aria-hidden="true">↗</span></button></footer>
+      </form>
     </div>
 
+    <dialog id="mgAgenda" aria-labelledby="mgAgendaTitle">
+      <div class="mg-sheet">
+        <header class="mg-head"><div><p class="mg-eyebrow">ЛИСТ ГРУППЫ / <span id="mgAgendaName"></span></p><h2 id="mgAgendaTitle">Повестка</h2></div>
+          <button id="mgAgendaClose" type="button" class="modal-close" aria-label="Закрыть повестку">✕</button></header>
+        <div class="mg-scroll"><p class="mg-intro" id="mgAgendaIntro">Темы, которые группа не хочет потерять.</p>
+          <ol id="mgAgendaCards" aria-label="Темы повестки"></ol>
+          <button id="mgAgendaAdd" type="button" class="mg-textbtn" hidden>＋ Добавить тему</button>
+          <p id="mgAgendaStatus" role="status"></p><button class="mg-textbtn" id="mgAgendaDiscard" type="button" hidden>Выйти без сохранения</button></div>
+        <footer class="mg-footer"><small id="mgAgendaCounter"></small><button type="button" class="secondary-btn" id="mgAgendaReload" hidden>Обновить</button>
+          <button type="button" class="primary-btn" id="mgAgendaSave" hidden>Сохранить</button></footer>
+      </div>
+    </dialog>
+
     <!-- ===== МОДАЛКА: Инвайт-код ===== -->
-    <div class="modal-overlay" id="inviteCodeModal">
+    <div class="modal-overlay" id="inviteCodeModal" role="dialog" aria-modal="true" aria-labelledby="mgInviteTitle">
         <div class="modal-card narrow">
             <div class="modal-header">
-                <h3>Группа создана</h3>
+                <h3 id="mgInviteTitle">Приглашение в группу</h3>
                 <button class="modal-close" aria-label="Закрыть" onclick="closeInviteModal()">✕</button>
             </div>
             <div class="modal-body" style="text-align:center;">
@@ -536,7 +539,7 @@
     </div>
 
     <!-- ===== МОДАЛКА: Инфо о группе ===== -->
-    <div class="modal-overlay" id="groupInfoModal" onclick="if(event.target===this)closeGroupInfoModal()">
+    <div class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="groupInfoName" id="groupInfoModal" onclick="if(event.target===this)closeGroupInfoModal()">
         <div class="group-profile-card">
             <!-- Header banner with avatar inside -->
             <div class="gp-banner mp-banner">
@@ -547,7 +550,7 @@
             </div>
             <div class="gp-scroll">
             <!-- Name & status -->
-            <div class="gp-info" style="margin-top:48px;">
+            <div class="gp-info" style="margin-top:48px;"><p class="mg-eyebrow">КАРТОЧКА ГРУППЫ</p>
                 <div class="gp-name" id="groupInfoName"></div>
                 <div class="gp-type" id="groupInfoType"></div>
                 <div class="gp-desc" id="groupInfoDesc" style="display:none;"></div>
@@ -566,16 +569,16 @@
                     <span class="gp-action-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg></span>
                     <span>Покинуть</span>
                 </button>
-                <button class="gp-action-btn" id="gpMoreBtn">
-                    <span class="gp-action-icon"><svg viewBox="0 0 24 24" fill="currentColor" width="20" height="20"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></span>
-                    <span>Ещё</span>
+                <button class="gp-action-btn" id="gpMoreBtn" title="Открыть повестку" onclick="MeshtGroups.openAgenda(this)">
+                    <span class="gp-action-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="20" height="20"><path d="M4 3h16v18H4zM7 8h2m2 0h6M7 12h2m2 0h6m-10 4h2m2 0h6"/></svg></span>
+                    <span>Повестка</span>
                 </button>
             </div>
             <!-- Members section -->
             <div class="gp-members-section">
                 <div class="gp-members-header">
-                    <div class="gp-members-count"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg> <span id="gpMembersCount">0</span> УЧАСТНИКОВ</div>
-                    <button class="gp-add-member-btn" id="gpAddMemberBtn" style="display:none;" title="Пригласить по ссылке" onclick="getGroupInviteLink()">
+                    <div class="gp-members-count"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87"/><path d="M16 3.13a4 4 0 010 7.75"/></svg> <span id="gpMembersCount">0</span></div>
+                    <button class="gp-add-member-btn" id="gpAddMemberBtn" style="display:none;" title="Получить код приглашения" onclick="getGroupInviteLink()">Код
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18"><path d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71"/></svg>
                     </button>
                 </div>
@@ -587,51 +590,22 @@
         <span id="groupInfoCode" style="display:none;"></span>
     </div>
 
-    <!-- Group Settings Modal -->
-    <div class="modal-overlay" id="groupSettingsModal">
-        <div class="modal-card narrow">
-            <div class="modal-header">
-                <h3>Настройки группы</h3>
-                <button class="modal-close" aria-label="Закрыть" onclick="closeGroupSettings()">✕</button>
-            </div>
-            <div class="modal-body" style="gap:16px; display:flex; flex-direction:column;">
-                <!-- Avatar picker -->
-                <div style="display:flex; align-items:center; gap:16px;">
-                    <div id="gsAvatarPreview" style="font-size:48px; width:72px; height:72px; display:flex; align-items:center; justify-content:center; background:rgba(85,136,204,0.12); border:2px solid rgba(85,136,204,0.3); border-radius:50%; cursor:pointer; flex-shrink:0;" onclick="toggleGsAvatarPanel()">👥</div>
-                    <div style="flex:1;">
-                        <div style="font-size:12px; color:var(--text-secondary); margin-bottom:6px;">Аватар группы</div>
-                        <button class="secondary-btn" style="width:auto; padding:6px 14px; font-size:13px;" onclick="toggleGsAvatarPanel()">Сменить</button>
-                    </div>
-                </div>
-                <!-- Avatar emoji picker -->
-                <div id="gsAvatarPanel" style="display:none; background:var(--glass-input); border:1px solid var(--border); border-radius:12px; padding:10px;">
-                    <div id="gsAvatarGrid" style="display:flex; flex-wrap:wrap; gap:4px;"></div>
-                </div>
-                <!-- Name -->
-                <div>
-                    <div style="font-size:12px; color:var(--text-secondary); margin-bottom:6px; font-weight:600;">Название группы</div>
-                    <input id="gsNameInput" class="modal-input" placeholder="Название группы" style="width:100%; box-sizing:border-box;">
-                </div>
-                <!-- Description -->
-                <div>
-                    <div style="font-size:12px; color:var(--text-secondary); margin-bottom:6px; font-weight:600;">Описание (необязательно)</div>
-                    <textarea id="gsDescInput" class="modal-input" placeholder="Описание группы..." rows="3" style="width:100%; box-sizing:border-box; resize:vertical; font-family:inherit; font-size:14px;"></textarea>
-                </div>
-                <!-- Banner color -->
-                <div>
-                    <div style="font-size:12px; color:var(--text-secondary); margin-bottom:8px; font-weight:600;">Цвет баннера</div>
-                    <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;" id="gsBannerColors"></div>
-                </div>
-                <!-- Danger zone -->
-                <div style="border-top:1px solid var(--border); padding-top:14px;">
-                    <button class="logout-btn" onclick="deleteGroup()" style="width:100%;">Удалить группу</button>
-                </div>
-            </div>
-            <div class="modal-footer">
-                <button class="secondary-btn" onclick="closeGroupSettings()">Отмена</button>
-                <button class="primary-btn" onclick="saveGroupSettings()" style="width:auto; margin-bottom:0;">Сохранить</button>
-            </div>
+    <div class="modal-overlay" id="groupSettingsModal" role="dialog" aria-modal="true" aria-labelledby="mgSettingsTitle">
+      <form class="modal-card mg-sheet" id="mgSettingsForm" novalidate>
+        <header class="mg-head"><div><p class="mg-eyebrow">ГРУППЫ / КАРТОЧКА</p><h2 id="mgSettingsTitle">Редактура группы</h2></div><button type="button" class="modal-close" aria-label="Закрыть" onclick="closeGroupSettings()">✕</button></header>
+        <div class="mg-scroll">
+          <div class="mg-proof"><div class="mg-proof-mark" id="gsAvatarPreview" aria-hidden="true"></div>
+            <div><small>Знак группы</small><strong id="mgEditProof"></strong></div>
+            <button type="button" class="mg-textbtn" id="mgEditMark" onclick="toggleGsAvatarPanel()">Герб ↗</button></div>
+          <div id="gsAvatarPanel" hidden><div id="gsAvatarGrid"></div></div>
+          <div class="mg-fields"><label for="gsNameInput">Название</label><input id="gsNameInput" class="modal-input" maxlength="80" aria-required="true" required>
+          <label for="gsDescInput">Описание</label><textarea id="gsDescInput" class="modal-input" maxlength="360" rows="3"></textarea></div>
+          <div id="mgEditPlateField" class="mg-fields" hidden><label for="mgEditPlate">Эстамп обложки</label><select class="modal-input" id="mgEditPlate"></select><div id="mgEditPlatePreview" class="mg-print" hidden></div></div>
+          <fieldset class="mg-colours"><legend>Краска обложки</legend><div id="gsBannerColors"></div></fieldset>
+          <details class="mg-danger"><summary>Удаление группы</summary><p>Удалит группу и её переписку для всех участников.</p><button type="button" class="logout-btn" onclick="deleteGroup()">Удалить группу</button></details>
         </div>
+        <footer class="mg-footer"><p role="status" id="mgSettingsStatus"></p><button type="submit" class="primary-btn" id="mgSettingsSave">Сохранить</button></footer>
+      </form>
     </div>
 
     <!-- Image modal -->
@@ -890,9 +864,10 @@
         <button type="button" class="dm-notice-open">Открыть чат</button>
         <button type="button" class="dm-notice-close" aria-label="Закрыть уведомление"><span aria-hidden="true">×</span></button>
     </aside>
-    <link rel="stylesheet" href="/portrait-studio.css?v=2">
+    <link rel="stylesheet" href="/portrait-studio.css?v=community17">
     <script src="/portrait-plates.js?v=2"></script>
-    <script src="/portrait-studio.js?v=2"></script>
+    <script src="/marks-catalog.js?v=community17"></script>
+    <script src="/portrait-studio.js?v=community17"></script>
     <link rel="stylesheet" href="/mesht-flows.css?v=1">
     <link rel="stylesheet" href="/account-sessions.css?v=1">
     <script src="/account-sessions.js?v=1"></script>
@@ -900,6 +875,7 @@
     <link rel="stylesheet" href="/room.css?v=edition16">
     <link rel="stylesheet" href="/room-scene.css?v=1">
     <link rel="stylesheet" href="/mesht-edition-studio.css?v=1">
+    <link rel="stylesheet" href="/mesht-emblems.css?v=community17">
     <dialog id="meshtRoom" aria-labelledby="roomHeading">
         <header class="room-top">
             <div class="room-brand"><span>ROOM</span><i></i><span id="roomNumber">01</span></div>
@@ -914,99 +890,76 @@
     <script src="/room-scene.js?v=edition16"></script>
     <script src="/room-session.js?v=2"></script>
     <script src="/room.js?v=edition16"></script>
-    <script src="script.js?v=room1"></script>
-    <script>
-    // Инициализация пикера аватара для группы
-    window.addEventListener('load', () => {
-        const btn = document.getElementById('pickGroupAvatarBtn');
-        const panel = document.getElementById('groupAvatarPanel');
-        const preview = document.getElementById('groupAvatarPreview');
-        const grid = panel.querySelector('div');
-        const allEmoji = ['👥','💬','🎮','🎵','🏆','🔥','⭐','💡','','🎯','🚀','❤️','🎉','🌈','🏠','📚','🎨','🍕','⚽','🐶','🌺','💎','🎸','🎭','🤖','🦁','🐉','🌙','☀️','🌊','🏔️','🦋'];
-        allEmoji.forEach(e => {
-            const span = document.createElement('span');
-            interactiveRow(span);
-            span.innerText = e;
-            span.style.cssText = 'font-size:22px;cursor:pointer;text-align:center;padding:4px;border-radius:8px;';
-            span.onmouseover = () => span.style.background = 'rgba(106,176,243,0.2)';
-            span.onmouseout = () => span.style.background = '';
-            span.addEventListener('click', () => {
-                preview.innerText = e;
-                panel.style.display = 'none';
-            });
-            grid.appendChild(span);
-        });
-        btn.addEventListener('click', () => {
-            panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
-        });
-
-        // Радио-кнопки типа группы — читаются напрямую через querySelector в createGroup()
-
-    });
-
-    // Кнопка инфо о группе — показывать только в групповом чате
-    const _origSwitchGroup = window.switchGroupChat;
-    // patch after load
-    document.addEventListener('DOMContentLoaded', () => {});
-    </script>
-
+    <link rel="stylesheet" href="/mesht-channels.css?v=community17">
+    <script src="/mesht-channels.js?v=community17"></script>
+    <script src="script.js?v=community17"></script>
+    <script src="/mesht-groups.js?v=community17"></script>
 <!-- Создать канал -->
-<div class="modal-overlay" id="createChannelModal">
-    <div class="modal-card narrow">
-        <div class="modal-header">
-            <h3>Новый канал</h3>
-            <button class="modal-close" aria-label="Закрыть" onclick="closeModal('createChannelModal')">✕</button>
-        </div>
-        <div class="modal-body">
-            <div class="modal-avatar-row">
-                <div class="avatar-preview large" id="channelAvatarPreview">📢</div>
-                <button class="secondary-btn" id="pickChannelAvatarBtn" type="button">Выбрать эмодзи</button>
+<dialog class="press-sheet" id="createChannelModal" aria-labelledby="channelSheetTitle">
+    <form class="press-sheet-form" novalidate onsubmit="event.preventDefault();createChannel()">
+        <header class="press-sheet-top"><div><p class="press-kicker">Бюро переписки / Каналы</p><h2 id="channelSheetTitle">Новое издание</h2></div>
+            <button type="button" class="press-close" aria-label="Закрыть" onclick="closeChannelSheet()">×</button></header>
+        <div class="press-sheet-scroll">
+            <div class="press-jacket">
+            <section class="press-cover" aria-label="Предпросмотр шапки канала">
+                <div class="press-cover-art" id="channelPlatePreview" aria-hidden="true"></div>
+                <div class="press-cover-text"><span class="press-badge" id="channelAvatarPreview"></span><div><span class="press-kicker">Титульный лист</span><strong id="channelCoverName">Без названия</strong></div></div>
+            </section>
+            <button class="press-mark-action" id="pickChannelAvatarBtn" type="button" onclick="pressChooseMark(false,this)">Собрать знак издания <svg aria-hidden="true" focusable="false" class="press-arrow" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 13 13 3M5 3h8v8"/></svg></button>
+            <input id="channelAvatarInput" type="hidden">
+            <details class="press-finishing"><summary>Оформление обложки</summary>
+              <label for="channelPlateInput">Эстамп бюро</label><select id="channelPlateInput" onchange="pressCover(false)"><option value="">Наборная сетка</option></select>
+
+            </details>
             </div>
-            <div id="channelAvatarPanel" style="display:none; background:var(--glass-input); border:1px solid var(--border); border-radius:12px; padding:10px; margin-bottom:10px;">
-                <div id="channelEmojiGrid" style="display:grid; grid-template-columns:repeat(8,1fr); gap:4px; max-height:150px; overflow-y:auto;"></div>
+            <div class="press-copy">
+            <label for="channelNameInput">Название канала</label>
+            <input type="text" id="channelNameInput" required maxlength="70" autocomplete="off" placeholder="Например, «Полевые записи»" oninput="pressCover(false)">
+            <label for="channelDescInput">О чём канал <small>необязательно</small></label>
+            <textarea id="channelDescInput" rows="2" maxlength="280" placeholder="Что читатели найдут в этом издании?"></textarea>
+            <label for="channelSectionsInput">Рубрики <small>до шести</small></label>
+            <input maxlength="180" id="channelSectionsInput" aria-describedby="channelSectionHelp" autocomplete="off" placeholder="Наблюдения, Находки, Интервью">
+            <p class="press-hint" id="channelSectionHelp">Раздели названия запятыми. Читатели смогут открывать выпуски одной рубрики.</p>
             </div>
-            <input type="hidden" id="channelAvatarInput" value="📢">
-            <input type="text" id="channelNameInput" class="modal-input" placeholder="Название канала" maxlength="50">
-            <input type="text" id="channelDescInput" class="modal-input" placeholder="Описание (необязательно)" maxlength="120" style="margin-top:8px;">
         </div>
-        <div class="modal-footer">
-            <button class="primary-btn" onclick="createChannel()">Создать</button>
-        </div>
-    </div>
-</div>
+        <p class="press-error" id="channelFormStatus" role="status" aria-live="polite"></p>
+        <footer class="press-sheet-foot"><button type="button" onclick="closeChannelSheet()">Отмена</button><button type="submit">Создать канал <svg aria-hidden="true" focusable="false" class="press-arrow" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 13 13 3M5 3h8v8"/></svg></button></footer>
+    </form>
+</dialog>
 
 <!-- Просмотр канала -->
 <!-- channelViewModal removed - now inline -->
 
 <!-- Комментарии к посту -->
 <!-- Comments panel (TG-style full overlay) -->
-<div id="commentsPanel" style="display:none;position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,0.7);align-items:stretch;justify-content:flex-end;" onclick="if(event.target===this)closeComments()">
-    <div id="commentsPanelInner" style="width:min(480px,100vw);background:var(--glass-sidebar);display:flex;flex-direction:column;height:100%;transform:translateX(100%);transition:transform 0.25s cubic-bezier(0.4,0,0.2,1);border-left:1px solid var(--border);">
+<dialog id="commentsPanel" aria-labelledby="pressCommentsTitle" class="press-comments" onclick="if(event.target===this)closeComments()">
+    <div id="commentsPanelInner">
         <!-- Header -->
         <div style="display:flex;align-items:center;gap:12px;padding:14px 16px;border-bottom:1px solid var(--border);flex-shrink:0;">
-            <button onclick="closeComments()" style="background:none;border:none;cursor:pointer;color:var(--text-secondary);padding:4px;border-radius:8px;display:flex;align-items:center;">
+            <button type="button" aria-label="Закрыть комментарии" onclick="closeComments()" autofocus style="background:none;border:none;cursor:pointer;color:var(--text-secondary);padding:4px;border-radius:8px;display:flex;align-items:center;">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M19 12H5M12 5l-7 7 7 7"/></svg>
             </button>
-            <span style="font-size:15px;font-weight:600;color:var(--text-primary);">Комментарии</span>
+            <h2 id="pressCommentsTitle">Комментарии</h2>
             <span id="commentsCount" style="font-size:12px;color:var(--text-muted);margin-left:auto;"></span>
         </div>
         <!-- Post preview -->
         <div id="commentsPostPreview" style="padding:12px 16px;border-bottom:1px solid var(--border);flex-shrink:0;font-size:13px;color:var(--text-secondary);max-height:80px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;"></div>
         <!-- List -->
         <div id="commentsList" style="flex:1;overflow-y:auto;padding:8px 0;"></div>
+        <p id="pressCommentStatus" role="status" aria-live="polite"></p>
         <!-- Input area -->
         <div style="border-top:1px solid var(--border);padding:10px 12px;display:flex;align-items:center;gap:8px;flex-shrink:0;background:var(--glass-header);">
             <div id="commentsEmojiPickerPanel" class="emoji-picker-panel" style="bottom:60px;left:12px;top:auto;"></div>
-            <button id="commentsEmojiBtn" style="background:none;border:none;cursor:pointer;color:var(--text-secondary);padding:6px;border-radius:8px;flex-shrink:0;display:flex;align-items:center;" onclick="toggleCommentsEmoji()">
+            <button id="commentsEmojiBtn" aria-label="Эмодзи комментария" style="background:none;border:none;cursor:pointer;color:var(--text-secondary);padding:6px;border-radius:8px;flex-shrink:0;display:flex;align-items:center;" onclick="toggleCommentsEmoji()">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><circle cx="12" cy="12" r="10"/><path d="M8 13s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
             </button>
-            <input type="text" id="commentInput" placeholder="Комментарий..." style="flex:1;background:var(--glass-input);border:1px solid var(--border);border-radius:10px;padding:9px 14px;font-size:13.5px;color:var(--text-primary);font-family:inherit;outline:none;">
-            <button onclick="submitComment()" style="background:var(--accent);border:none;width:36px;height:36px;border-radius:10px;cursor:pointer;color:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+            <input type="text" id="commentInput" maxlength="20000" aria-label="Комментарий" placeholder="Комментарий..." style="flex:1;background:var(--glass-input);border:1px solid var(--border);border-radius:10px;padding:9px 14px;font-size:13.5px;color:var(--text-primary);font-family:inherit;outline:none;">
+            <button aria-label="Отправить комментарий" onclick="submitComment()" style="background:var(--accent);border:none;width:36px;height:36px;border-radius:10px;cursor:pointer;color:#fff;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
                 <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M2 21l21-9L2 3v7l15 2-15 2v7z"/></svg>
             </button>
         </div>
     </div>
-</div>
+</dialog>
 
 
 <!-- Статистика канала -->
@@ -1020,7 +973,7 @@
     </div>
 </div>
 
-<div id="channelProfilePanel" style="display:none; position:fixed; inset:0; z-index:1000; background:rgba(0,0,0,0.6); align-items:center; justify-content:center;" onclick="if(event.target===this)closeChannelProfile()">
+<div id="channelProfilePanel" role="dialog" aria-modal="true" aria-labelledby="cpName" style="display:none; position:fixed; inset:0; z-index:1000; background:rgba(0,0,0,0.6); align-items:center; justify-content:center;" onclick="if(event.target===this)closeChannelProfile()">
     <div id="channelProfileInner" style="position:relative; width:360px; max-width:90vw; max-height:85vh; background:var(--glass-sidebar); border:1px solid var(--border); border-radius:20px; overflow:hidden; transform:scale(0.92); opacity:0; transition:transform 0.22s ease, opacity 0.22s ease; display:flex; flex-direction:column;">
         <!-- Banner with avatar inside -->
         <div class="cp-banner mp-banner">
@@ -1032,9 +985,10 @@
         <!-- Scrollable content -->
         <div class="gp-scroll">
             <!-- Name & subs -->
-            <div class="gp-info" style="margin-top:48px;">
+            <div class="gp-info" style="margin-top:48px;"><p class="mg-eyebrow">ИЗДАНИЕ / КАНАЛ</p>
                 <div class="gp-name" id="cpName"></div>
                 <div class="gp-type" id="cpSubs"></div>
+                <p id="channelProfileDesc" class="press-description"></p>
             </div>
             <!-- Actions -->
             <div class="gp-actions">
@@ -1050,57 +1004,44 @@
                     <span class="gp-action-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg></span>
                     <span>Отписаться</span>
                 </button>
-                <button class="gp-action-btn">
-                    <span class="gp-action-icon"><svg viewBox="0 0 24 24" fill="currentColor" width="20" height="20"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></span>
-                    <span>Ещё</span>
-                </button>
             </div>
         </div>
     </div>
 </div>
 
 <!-- Channel Manage Modal -->
-<div class="modal-overlay" id="channelManageModal">
-    <div class="modal-card narrow">
-        <div class="modal-header">
-            <h3>Управление каналом</h3>
-            <button class="modal-close" aria-label="Закрыть" onclick="closeChannelManage()">✕</button>
-        </div>
-        <div class="modal-body" style="gap:16px; display:flex; flex-direction:column;">
-            <div style="display:flex; align-items:center; gap:16px;">
-                <div id="cmAvatarPreview" style="font-size:48px; width:72px; height:72px; display:flex; align-items:center; justify-content:center; background:rgba(85,136,204,0.12); border:2px solid rgba(85,136,204,0.3); border-radius:50%; cursor:pointer; flex-shrink:0;" onclick="toggleCmAvatarPanel()">📢</div>
-                <div style="flex:1;">
-                    <div style="font-size:12px; color:var(--text-secondary); margin-bottom:6px;">Аватар канала</div>
-                    <button class="secondary-btn" style="width:auto; padding:6px 14px; font-size:13px;" onclick="toggleCmAvatarPanel()">Сменить</button>
-                </div>
+<dialog class="press-sheet" id="channelManageModal" aria-labelledby="cmSheetTitle">
+    <form class="press-sheet-form" novalidate onsubmit="event.preventDefault();saveChannelManage()">
+        <header class="press-sheet-top"><div><p class="press-kicker">Бюро переписки / Каналы</p><h2 id="cmSheetTitle">Редакция</h2></div>
+            <button type="button" class="press-close" aria-label="Закрыть" onclick="closeChannelManage()">×</button></header>
+        <div class="press-sheet-scroll">
+            <div class="press-jacket">
+            <section class="press-cover" aria-label="Предпросмотр шапки канала">
+                <div class="press-cover-art" id="cmPlatePreview" aria-hidden="true"></div>
+                <div class="press-cover-text"><span class="press-badge" id="cmAvatarPreview"></span><div><span class="press-kicker">Титульный лист</span><strong id="cmCoverName">Без названия</strong></div></div>
+            </section>
+            <button class="press-mark-action" id="cmPickMark" type="button" onclick="pressChooseMark(true,this)">Собрать знак издания <svg aria-hidden="true" focusable="false" class="press-arrow" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 13 13 3M5 3h8v8"/></svg></button>
+            <input id="cmAvatarInput" type="hidden">
+            <details class="press-finishing"><summary>Оформление обложки</summary>
+              <label for="cmPlateInput">Эстамп бюро</label><select id="cmPlateInput" onchange="pressCover(true)"><option value="">Наборная сетка</option></select>
+              <p class="press-hint">Цвет обложки</p><div id="cmBannerColors"></div>
+            </details>
             </div>
-            <div id="cmAvatarPanel" style="display:none; background:var(--glass-input); border:1px solid var(--border); border-radius:12px; padding:10px;">
-                <div id="cmAvatarGrid" style="display:flex; flex-wrap:wrap; gap:4px;"></div>
-            </div>
-            <div>
-                <div style="font-size:12px; color:var(--text-secondary); margin-bottom:6px; font-weight:600;">Название канала</div>
-                <input id="cmNameInput" class="modal-input" placeholder="Название канала" style="width:100%; box-sizing:border-box;">
-            </div>
-            <div>
-                <div style="font-size:12px; color:var(--text-secondary); margin-bottom:6px; font-weight:600;">Описание (необязательно)</div>
-                <textarea id="cmDescInput" class="modal-input" placeholder="Описание канала..." rows="3" style="width:100%; box-sizing:border-box; resize:vertical; font-family:inherit; font-size:14px;"></textarea>
-            </div>
-            <!-- Banner color -->
-            <div>
-                <div style="font-size:12px; color:var(--text-secondary); margin-bottom:8px; font-weight:600;">Цвет баннера</div>
-                <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;" id="cmBannerColors"></div>
-            </div>
-            <!-- Danger zone -->
-            <div style="border-top:1px solid var(--border); padding-top:14px;">
-                <button class="logout-btn" onclick="deleteChannel(); closeChannelManage();" style="width:100%;">Удалить канал</button>
+            <div class="press-copy">
+            <label for="cmNameInput">Название канала</label>
+            <input type="text" id="cmNameInput" required maxlength="70" autocomplete="off" placeholder="Например, «Полевые записи»" oninput="pressCover(true)">
+            <label for="cmDescInput">О чём канал <small>необязательно</small></label>
+            <textarea id="cmDescInput" rows="2" maxlength="280" placeholder="Что читатели найдут в этом издании?"></textarea>
+            <label for="cmSectionsInput">Рубрики <small>до шести</small></label>
+            <input maxlength="180" id="cmSectionsInput" aria-describedby="cmSectionHelp" autocomplete="off" placeholder="Наблюдения, Находки, Интервью">
+            <p class="press-hint" id="cmSectionHelp">Раздели названия запятыми. Читатели смогут открывать выпуски одной рубрики. Удалённая рубрика останется на старых выпусках.</p>
+            <details class="press-finishing"><summary>Действия с изданием</summary><button type="button" class="press-danger" onclick="closeChannelManage();deleteChannel()">Удалить канал</button></details>
             </div>
         </div>
-        <div class="modal-footer">
-            <button class="secondary-btn" onclick="closeChannelManage()">Отмена</button>
-            <button class="primary-btn" onclick="saveChannelManage()" style="width:auto; margin-bottom:0;">Сохранить</button>
-        </div>
-    </div>
-</div>
+        <p class="press-error" id="cmFormStatus" role="status" aria-live="polite"></p>
+        <footer class="press-sheet-foot"><button type="button" onclick="closeChannelManage()">Отмена</button><button type="submit">Сохранить <svg aria-hidden="true" focusable="false" class="press-arrow" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 13 13 3M5 3h8v8"/></svg></button></footer>
+    </form>
+</dialog>
 
 <!-- User Profile Modal -->
 <div id="userProfileModal" class="mp-dialog" role="dialog" aria-modal="true" aria-labelledby="upDisplayName" style="display:none;position:fixed;inset:0;z-index:3000;background:rgba(0,0,0,0.7);align-items:center;justify-content:center;" onclick="if(event.target===this)closeUserProfile()">
@@ -1132,12 +1073,12 @@
 <!-- Own Profile Modal -->
 <div id="ownProfileModal" class="mp-dialog" role="dialog" aria-modal="true" aria-labelledby="opDisplayName" style="display:none;position:fixed;inset:0;z-index:3000;background:rgba(0,0,0,0.7);align-items:center;justify-content:center;" onclick="if(event.target===this)closeOwnProfile()">
     <div id="ownProfileCard" class="mp-profile" style="width:360px;max-width:92vw;max-height:90vh;border-radius:20px;overflow:hidden;display:flex;flex-direction:column;background:var(--glass-sidebar);border:1px solid var(--border);transform:scale(0.94);opacity:0;transition:transform 0.22s cubic-bezier(0.34,1.1,0.64,1),opacity 0.18s ease;">
-        <div class="ed-card-imprint"><span class="ed-card-press" aria-hidden="true">Mesht.</span><span data-mesht-ru="Личная карточка" data-mesht-en="Personal card">Личная карточка</span></div>
+        <div class="ed-card-imprint"><span class="ed-card-press" aria-hidden="true">Mesht.</span><span data-mesht-ru="Личная карточка" data-mesht-en="Personal card">Личная карточка</span>
+            <button type="button" class="mp-banner-action mp-paint-open" onclick="openBannerPaint()" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 20c0-3 1-5 4-5l2 2c0 3-2 4-6 3Zm5-5L18 4a1.5 1.5 0 0 1 2 2l-9 11"/></svg><span>Баннер</span></button>
+        </div>
         <!-- Banner -->
         <div id="opBanner" class="mp-banner">
             <button type="button" class="mp-banner-action mp-profile-close" aria-label="Закрыть профиль" onclick="closeOwnProfile()">✕</button>
-            <!-- Banner paint button -->
-            <button type="button" class="mp-banner-action mp-paint-open" onclick="openBannerPaint()" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 20c0-3 1-5 4-5l2 2c0 3-2 4-6 3Zm5-5L18 4a1.5 1.5 0 0 1 2 2l-9 11"/></svg><span>Баннер</span></button>
             <!-- Avatar -->
             <div style="position:absolute;bottom:-40px;left:20px;z-index:2;">
                 <div style="position:relative;display:inline-block;">
@@ -1220,16 +1161,17 @@
     <div class="bp-body">
       <div class="ed-bp-proof"><span class="ed-rubric" data-mesht-ru="Пробный оттиск" data-mesht-en="Proof sheet">Пробный оттиск</span><span aria-hidden="true">4 : 1</span></div>
       <div id="bpCanvasWrap">
-        <canvas id="bpCanvas" width="544" height="136" aria-label="Холст баннера"></canvas>
+        <canvas id="bpCanvas" width="680" height="170" aria-label="Холст баннера"></canvas>
         <span id="bpCursorPreview" aria-hidden="true"></span>
       </div>
       <details id="bpTemplateGallery">
-        <summary><span>Готовые обложки</span><small>100 / АТЛАС</small></summary>
+        <summary>
+            <span>Готовые обложки<small>20 эстампов · 100 макетов</small></span>
+        </summary>
         <div class="bp-template-panel">
-          <label for="bpTemplateCollection">Коллекция · 10 листов в каждой</label>
-          <select id="bpTemplateCollection"></select>
-          <figure class="bp-template-cover"><canvas id="bpTemplatePreview" width="544" height="136" aria-label="Предпросмотр выбранной обложки"></canvas><figcaption><span id="bpTemplateName"></span><span id="bpTemplateCount"></span></figcaption></figure>
-          <button type="button" id="bpTemplateApply" disabled>Нанести на холст</button>
+          <div class="bp-series"><label for="bpTemplateCollection">Серия</label><select id="bpTemplateCollection"></select></div>
+          <figure class="bp-template-cover"><canvas id="bpTemplatePreview" width="680" height="170" aria-label="Предпросмотр выбранной обложки"></canvas><figcaption><span id="bpTemplateName"></span><span id="bpTemplateCount"></span></figcaption></figure>
+          <div class="bp-proof-actions"><button type="button" id="bpTemplateCompare" aria-pressed="false" aria-controls="bpTemplatePreview" disabled>Мой холст</button><button type="button" id="bpTemplateApply" disabled>Нанести на холст</button></div>
           <button type="button" id="bpTemplateRetry" hidden>Повторить загрузку</button>
           <div id="bpTemplateGrid" role="group" aria-label="Макеты этой коллекции"></div>
           <span id="bpTemplateLive" role="status" aria-live="polite"></span>

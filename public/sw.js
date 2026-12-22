@@ -1,14 +1,21 @@
-const CACHE = 'mesht-v16-bureau';
+const CACHE = 'mesht-v17-communities';
 const ASSETS = [
   '/',
   '/index.html',
+  '/bureau-banners.js?v=community17',
+  '/marks-catalog.js?v=community17',
+  '/mesht-emblems.css?v=community17',
+  '/mesht-groups.css?v=community17',
+  '/mesht-groups.js?v=community17',
+  '/mesht-channels.css?v=community17',
+  '/mesht-channels.js?v=community17',
   '/mesht-edition.css?v=1',
   '/mesht-edition-studio.css?v=1',
   '/edition-mark.svg',
   ...[72,96,128,144,152,192,384,512].map(size => `/icons/icon-${size}x${size}.png`),
   '/style.css?v=signal1',
   '/signal.css?v=signal1',
-  '/script.js?v=room1',
+  '/script.js?v=community17',
   '/room-session.js?v=2',
   '/room-scene.js?v=edition16',
   '/room-scene.css?v=1',
@@ -16,15 +23,15 @@ const ASSETS = [
   '/room.css?v=edition16',
   '/mesht-mobile.css?v=2',
   '/mesht-settings.css?v=1',
-  '/banner-gallery.css?v=1',
+  '/banner-gallery.css?v=community17',
   '/banner-plates-index.js?v=1',
-  '/banner-gallery.js?v=1',
+  '/banner-gallery.js?v=community17',
   '/mesht-dialogs.js?v=1',
   '/mesht-preferences.js?v=edition16',
-  '/mesht-mobile.js?v=2',
+  '/mesht-mobile.js?v=community17',
   '/portrait-plates.js?v=2',
-  '/portrait-studio.js?v=2',
-  '/portrait-studio.css?v=2',
+  '/portrait-studio.js?v=community17',
+  '/portrait-studio.css?v=community17',
   '/account-sessions.js?v=1',
   '/account-sessions.css?v=1',
   '/dm-notices.css?v=1',
@@ -65,7 +72,8 @@ self.addEventListener('activate', e => {
 
 // Cache only known, public static resources. API, uploads, polling and private URLs never enter the cache.
 const LAZY_ART = ['manuscript','archive','cyanotype','binding','dark','light','aurora','ember','forest','rose'].map(id => '/editions/' + id + '.webp');
-const CACHEABLE_ASSETS = [...ASSETS, ...LAZY_ART];
+const BUREAU_SHEETS = [1,2,3,4].map(n => '/banner-plates/bureau-0' + n + '.webp');
+const CACHEABLE_ASSETS = [...ASSETS, ...LAZY_ART, ...BUREAU_SHEETS];
 const PUBLIC_PATHS = new Set(CACHEABLE_ASSETS.map(path => path.split('?')[0]));
 self.addEventListener('fetch', e => {
   const url = new URL(e.request.url);

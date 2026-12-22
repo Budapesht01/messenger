@@ -3,7 +3,7 @@ const mutedGroups = new Set(JSON.parse(localStorage.getItem('mutedGroups') || '[
 const mutedChannels = new Set(JSON.parse(localStorage.getItem('mutedChannels') || '[]'));
 
 // Global cache for up-to-date user avatars (populated when profiles are loaded)
-window._userAvatarCache = {};
+window._userAvatarCache = Object.create(null);
 
 function closeModal(id) {
     const el = document.getElementById(id);
@@ -230,9 +230,11 @@ function loginSuccess(token, user) {
 
 function logout(options = {}) {
     window.MeshtRoom?.reset();
+    window.MeshtGroups?.reset();
     document.getElementById('accountPass')?.close();
     document.getElementById('portraitStudio')?.close();
     document.getElementById('avatarCropperOverlay')?.close();
+    resetPress();
     resetDmNotices();
     if (!options.keepUpdatedSession) { localStorage.removeItem('token'); localStorage.removeItem('user'); }
     if (socket) socket.disconnect();
@@ -370,7 +372,7 @@ function initSocket(token) {
             });
         }
         // Update check in friend preview in real time
-        const item = document.querySelector(`.user-item[data-chat-key="dm_${reader}"]`);
+        const item = document.querySelector(`.user-item[data-chat-key="dm_${CSS.escape(reader)}"]`);
         if (item) {
             const check = item.querySelector('.last-msg-time-wrap span:first-child');
             if (check) { check.innerHTML = '✓✓'; check.style.color = 'var(--accent)'; }
@@ -431,28 +433,11 @@ function initSocket(token) {
             }
         }
     });
-socket.on('post_reaction_updated', (data) => {
-        const postEl = document.querySelector(`.channel-post[data-id="${data.postId}"]`);
-        if (!postEl) return;
-        const footer = postEl.querySelector('.post-bubble-footer');
-        if (!footer) return;
-        let reactDiv = footer.querySelector('.post-reactions');
-        const newReactions = (data.reactions || []).filter(r => r.users.length > 0);
-        if (!reactDiv) { reactDiv = document.createElement('div'); reactDiv.className = 'post-reactions'; footer.prepend(reactDiv); }
-        if (newReactions.length === 0) { reactDiv.remove(); return; }
-        reactDiv.innerHTML = newReactions.map(r => {
-            const mine = currentUser && r.users.includes(currentUser.username);
-            return `<button class="post-reaction-pill ${mine ? 'mine' : ''}" onclick="toggleReaction('${data.postId}', '${r.emoji}', this)">${r.emoji} <span>${r.users.length}</span></button>`;
-        }).join('');
-    });
-    
+    socket.on('post_reaction_updated', data=>pressReactions(data.postId,data.reactions));
     socket.on('group_deleted', (data) => {
         if (currentGroupId === String(data.groupId)) {
-            currentGroupId = null;
-            document.querySelector('.chat-title').innerText = 'Выберите чат';
-            document.getElementById('messages').innerHTML = '';
-            if (window.innerWidth <= 768) { sidebar.classList.add('open'); document.getElementById('noChatSelected').style.display = 'none'; }
-            else document.getElementById('noChatSelected').style.display = 'flex';
+            window.MeshtGroups?.reset();
+            closeChat();
         }
         loadGroups();
     });
@@ -462,6 +447,10 @@ socket.on('post_reaction_updated', (data) => {
                 el.innerHTML = '✓✓'; el.classList.add('read');
             });
         }
+    });
+    socket.on('group_self_left', ({groupId}) => {
+        if(String(currentGroupId)===String(groupId)){window.MeshtGroups?.reset();closeChat();}
+        loadGroups();
     });
     socket.on('group_member_joined', () => loadGroups());
     socket.on('group_member_left', () => loadGroups());
@@ -574,7 +563,7 @@ document.addEventListener('keydown', e => {
         e.target.click();
         return;
     }
-    if (e.key !== 'Escape' || document.getElementById('meshtRoom')?.open) return;
+    if (e.key !== 'Escape' || document.querySelector('dialog:modal')) return;
     if (document.getElementById('callOverlay').style.display === 'flex') return;
     if (document.getElementById('onboardingOverlay').style.display === 'flex') return onboardingSkip();
     if (document.getElementById('msgContextMenu')) return closeMsgMenu();
@@ -596,7 +585,7 @@ document.addEventListener('keydown', e => {
         return;
     }
     if (editingMsgId || replyingTo) return;
-    if (currentChannelId) closeChannelProfile();
+    if (currentChannelId && document.getElementById('channelProfilePanel').style.display==='flex') return closeChannelProfile();
     if (currentChat || currentGroupId || currentChannelId) closeChat();
 });
 
@@ -660,7 +649,7 @@ async function loadUnread() {
 }
 
 function updateUnreadBadge(username) {
-    const item = document.querySelector(`[data-chat-key="dm_${username}"]`);
+    const item = document.querySelector(`[data-chat-key="dm_${CSS.escape(username)}"]`);
     if (!item) return;
     let badge = item.querySelector('.unread-badge');
     const count = unreadCounts[username] || 0;
@@ -695,7 +684,8 @@ function renderReactionBar(bar, reactions, messageId) {
         if (r.users.length === 0) return;
         const btn = document.createElement('button');
         btn.className = 'reaction-btn' + (r.users.includes(currentUser.username) ? ' reacted' : '');
-        btn.innerHTML = `${r.emoji} <span>${r.users.length}</span>`;
+        btn.append(document.createTextNode(String(r.emoji)+' '));
+        const count=document.createElement('span');count.textContent=String(r.users.length);btn.append(count);
         btn.title = r.users.join(', ');
         btn.onclick = () => addReaction(messageId, r.emoji);
         bar.appendChild(btn);
@@ -717,7 +707,7 @@ function addMessageToChat(msg, { target=null, historical=false }={}) {
     div.dataset.day=when.toDateString();
     const _isReadByOther = msg.readBy && currentChat && msg.readBy.includes(currentChat);
     div.setAttribute('data-read', _isReadByOther ? 'true' : 'false');
-    const color = msg.color || '#6ab0f3';
+    const color = displayNicknameColor(msg.color);
     const time = new Date(msg.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
     // Forwarded block
@@ -731,8 +721,8 @@ function addMessageToChat(msg, { target=null, historical=false }={}) {
 
     // Reply block
     let replyHtml = '';
-    if (msg.replyTo && msg.replyTo.messageId) {
-        replyHtml = `<div class="reply-preview" onclick="scrollToMessage('${msg.replyTo.messageId}')">
+    if (msg.replyTo && typeof msg.replyTo.messageId === 'string' && /^[a-f0-9]{24}$/i.test(msg.replyTo.messageId)) {
+        replyHtml = `<div class="reply-preview">
             <span class="reply-author">${escapeHtml(msg.replyTo.from)}</span>
             <span class="reply-content">${escapeHtml((msg.replyTo.text || '📷 Фото').slice(0, 50))}</span>
         </div>`;
@@ -793,13 +783,13 @@ function addMessageToChat(msg, { target=null, historical=false }={}) {
 
     div.innerHTML = `
         <div class="msg-avatar-wrap">
-            ${!isOwn ? `<span onclick="openUserProfile('${escapeHtml(msg.from)}')" style="cursor:pointer;">${renderAvatar(senderAvatar, 34)}</span>` : ''}
+            ${!isOwn ? `<span class="msg-open-profile" style="cursor:pointer;">${renderAvatar(senderAvatar, 34)}</span>` : ''}
         </div>
         <div class="msg-body">
             <div class="message-bubble">
                 ${forwardedHtml}
                 ${replyHtml}
-                <div class="msg-sender" style="color:${color};${!isOwn?'cursor:pointer;':''}" ${!isOwn?`onclick="openUserProfile('${escapeHtml(msg.from)}')"`:''} >${isOwn ? '' : escapeHtml(msg.displayName || window._friendsCache?.find(f=>f.username===msg.from)?.displayName || msg.from)}</div>
+                <div class="msg-sender" style="color:${color};${!isOwn?'cursor:pointer;':''}" >${isOwn ? '' : escapeHtml(msg.displayName || window._friendsCache?.find(f=>f.username===msg.from)?.displayName || msg.from)}</div>
                 ${imageHtml}
                 ${textHtml}
                 <div class="msg-meta">
@@ -812,6 +802,10 @@ function addMessageToChat(msg, { target=null, historical=false }={}) {
         </div>
     `;
 
+    if (!isOwn) for (const control of div.querySelectorAll('.msg-open-profile,.msg-sender')) {
+        control.addEventListener('click', () => openUserProfile(msg.from));
+    }
+    div.querySelector('.reply-preview')?.addEventListener('click', () => scrollToMessage(msg.replyTo.messageId));
     // Реакции
     const bar = div.querySelector('.reaction-bar');
     if (msg.reactions && msg.reactions.length > 0) renderReactionBar(bar, msg.reactions, msg._id);
@@ -885,7 +879,7 @@ function beginTimeline(kind,key){
     endTimeline();
     const list=document.getElementById(kind==='channel'?'channelPostsList':'messages');
     list.replaceChildren();
-    const path=kind==='channel'?'/api/channels/'+encodeURIComponent(key)+'/posts?page=1'
+    const path=kind==='channel'?'/api/channels/'+encodeURIComponent(key)+'/posts?page=1'+(pressFilter?'&section='+encodeURIComponent(pressFilter):'')
         :kind==='group'?'/api/groups/'+encodeURIComponent(key)+'/messages?page=1'
         :'/api/messages?page=1&with='+encodeURIComponent(key);
     const state={kind,key,path,list,controller:new AbortController(),live:new Map(),loadingFirst:true,busy:false};
@@ -893,6 +887,7 @@ function beginTimeline(kind,key){
     return readTimelinePage(state);
 }
 function appendChannelPost(post){
+    if(pressFilter && post.section!==pressFilter)return;
     const state=currentTimeline, list=document.getElementById('channelPostsList');
     if(state?.kind==='channel'&&state.loadingFirst)state.live.set(String(post._id),post);
     if(list.querySelector(`.channel-post[data-id="${post._id}"]`))return;
@@ -944,7 +939,7 @@ async function readTimelinePage(state,before){
             list.scrollTop=list.scrollHeight;
             if(!list.querySelector(selector)){
                 const empty=document.createElement('p');empty.className='mesht-no-history';
-                empty.textContent=isPost?'В этом канале пока нет публикаций.':'Здесь пока нет сообщений.';list.append(empty);
+                empty.textContent=isPost?(pressFilter?'В этой рубрике пока нет выпусков.':'В этом канале пока нет публикаций.'):'Здесь пока нет сообщений.';list.append(empty);
             }
         }
         if(!isPost&&kind==='dm')updateReadStatusInCurrentChat();
@@ -1096,12 +1091,15 @@ function openPostReactionPicker(postId, postDiv) {
     picker.className = 'post-reaction-picker';
     picker.style.position = 'fixed';
     const rect = postDiv.getBoundingClientRect();
-    picker.style.top = (rect.top - 60) + 'px';
-    picker.style.left = rect.left + 'px';
+    picker.classList.add('press-reactions');
+    picker.style.top = Math.max(8,Math.min(innerHeight-116,rect.top-56))+'px';
+    picker.style.left = Math.max(8,Math.min(innerWidth-392,rect.left))+'px';
     picker.innerHTML = REACTION_EMOJIS.map(em =>
         `<button onclick="toggleReaction('${postId}', '${em}', this.closest('.channel-post')?.querySelector('.post-reactions')); this.closest('.post-reaction-picker').remove();">${em}</button>`
     ).join('');
     document.body.appendChild(picker);
+    picker.querySelector('button').focus();
+    picker.onkeydown=e=>{if(e.key==='Escape'){e.stopPropagation();picker.remove();postDiv.querySelector('.press-post-more')?.focus();}};
     setTimeout(() => document.addEventListener('click', function h(e) {
         if (!picker.contains(e.target)) { picker.remove(); document.removeEventListener('click', h); }
     }), 10);
@@ -1507,7 +1505,7 @@ async function switchGroupChat(groupId, groupName) {
     saveDraft();
     currentGroupId = groupId; currentChat = null; currentChannelId = null;
     const groupAvatar = document.querySelector(`[data-chat-key="group_${groupId}"] .user-avatar`);
-    setThreadHeader(groupAvatar?.textContent || '👥', false);
+    setThreadHeader(groupAvatar?.closest('[data-chat-key]')?.dataset.avatar || window.MeshtEmblems?.defaultValue('group') || '👥', false);
     document.getElementById('noChatSelected').style.display = 'none';
     document.getElementById('inputArea').style.display = 'flex';
     const ch2 = document.getElementById('chatHeader'); if (ch2) ch2.style.display = '';
@@ -1539,7 +1537,7 @@ async function switchGroupChat(groupId, groupName) {
 
 function setActiveChatItem(key) {
     document.querySelectorAll('.user-item, .group-item').forEach(el => el.classList.remove('active-chat'));
-    document.querySelector(`[data-chat-key="${key}"]`)?.classList.add('active-chat');
+    document.querySelector(`[data-chat-key="${CSS.escape(key)}"]`)?.classList.add('active-chat');
 }
 
 async function fetchHistoryForUser(user) {
@@ -1699,6 +1697,8 @@ document.getElementById('searchUserInput').addEventListener('input', async (e) =
     const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`, { headers: { Authorization: 'Bearer ' + token } });
     if (!res.ok) return;
     const data = await res.json();
+    if (token !== localStorage.getItem('token') || q !== e.target.value.trim() ||
+        filter !== (document.querySelector('.search-filter-btn.active')?.dataset.filter || 'all')) return;
     results.innerHTML = '';
 
     const showUsers = filter === 'all' || filter === 'users';
@@ -1715,10 +1715,13 @@ document.getElementById('searchUserInput').addEventListener('input', async (e) =
             const isFriend = window._friendsCache?.some(f => f.username === u.username);
             const btnHtml = isFriend
                 ? `<span style="font-size:11px;color:var(--text-secondary);padding:4px 8px;">Друг</span>`
-                : `<button class="friend-request-btn" data-send-fr="${escapeHtml(u.username)}" onclick="event.stopPropagation();sendFriendRequest('${escapeHtml(u.username)}')" style="font-size:12px;padding:4px 10px;">+ Добавить</button>`;
+                : `<button class="friend-request-btn" data-send-fr="${escapeHtml(u.username)}" style="font-size:12px;padding:4px 10px;">+ Добавить</button>`;
             const freshAvatar = window._userAvatarCache[u.username] || u.avatar || '😀';
-            div.innerHTML = `${renderAvatar(freshAvatar,40)}<div class="user-item-info"><span class="user-item-name" style="color:${u.color}">${escapeHtml(u.displayName||u.username)}</span><span class="user-item-status">@${escapeHtml(u.username)} · ${u.online ? 'онлайн' : 'оффлайн'}</span></div>${btnHtml}`;
+            div.innerHTML = `${renderAvatar(freshAvatar,40)}<div class="user-item-info"><span class="user-item-name" style="color:${displayNicknameColor(u.color)}">${escapeHtml(u.displayName||u.username)}</span><span class="user-item-status">@${escapeHtml(u.username)} · ${u.online ? 'онлайн' : 'оффлайн'}</span></div>${btnHtml}`;
             interactiveRow(div);
+            div.querySelector('[data-send-fr]')?.addEventListener('click', e => {
+                e.stopPropagation(); sendFriendRequest(u.username);
+            });
             div.onclick = () => openUserProfile(u.username);
             results.appendChild(div);
         });
@@ -1728,7 +1731,14 @@ document.getElementById('searchUserInput').addEventListener('input', async (e) =
         data.groups.forEach(g => {
             const div = document.createElement('div');
             div.className = 'user-item search-result-item';
-            div.innerHTML = `<span style="font-size:22px;">${g.avatar||'👥'}</span><div class="user-item-info"><span class="user-item-name">${escapeHtml(g.name)}</span><span class="user-item-status">${g.members?.length||0} участников</span></div>`;
+            div.innerHTML = '<span class="user-avatar mg-list-mark">'+MeshtEmblems.html(g.avatar,'group')+'</span>'+
+                '<div class="user-item-info"><span class="user-item-name">'+escapeHtml(g.name)+'</span>'+
+                '<span class="user-item-status">Участников · '+Number(g.memberCount)+'</span></div>';
+            const action = document.createElement('button');
+            action.className = 'friend-request-btn';
+            action.textContent = g.joined ? 'Открыть' : 'Вступить';
+            action.onclick = () => MeshtGroups.openFoundGroup(g, action);
+            div.append(action);
             results.appendChild(div);
         });
     }
@@ -1737,7 +1747,7 @@ document.getElementById('searchUserInput').addEventListener('input', async (e) =
         data.channels.forEach(ch => {
             const div = document.createElement('div');
             div.className = 'user-item search-result-item';
-            div.innerHTML = `<span style="font-size:22px;">${ch.avatar||'📢'}</span><div class="user-item-info"><span class="user-item-name">${escapeHtml(ch.name)}</span><span class="user-item-status">${ch.subscribers?.length||0} подписчиков</span></div>`;
+            div.innerHTML = `<span class="channel-avatar">${pressMarkHtml(ch.avatar)}</span><div class="user-item-info"><span class="user-item-name">${escapeHtml(ch.name)}</span><span class="user-item-status">${ch.subscriberCount} подписчиков</span></div>`;
             interactiveRow(div);
             div.onclick = () => { document.querySelector('[data-tab="channels"]').click(); setTimeout(() => openChannel(ch), 100); };
             results.appendChild(div);
@@ -1768,7 +1778,7 @@ async function sendFriendRequest(username) {
     if (res.ok) {
         showToast('Запрос отправлен');
         // Update any visible buttons for this user
-        document.querySelectorAll(`[data-send-fr="${username}"]`).forEach(btn => {
+        document.querySelectorAll(`[data-send-fr="${CSS.escape(username)}"]`).forEach(btn => {
             btn.textContent = '✓ Отправлено'; btn.disabled = true;
         });
     } else {
@@ -1778,22 +1788,39 @@ async function sendFriendRequest(username) {
 }
 
 // ========== Группы ==========
+let groupListRevision = 0;
 async function loadGroups() {
-    const token = localStorage.getItem('token');
-    const groups = await (await fetch('/api/groups', { headers: { 'Authorization': `Bearer ${token}` } })).json();
+    const token = localStorage.getItem('token'), request = ++groupListRevision;
     const container = document.getElementById('groupsList');
+    let groups;
+    try {
+        const res = await fetch('/api/groups', {headers:{Authorization:'Bearer '+token}});
+        if (!res.ok) throw Error();
+        groups = await res.json();
+    } catch {
+        if (request === groupListRevision && currentUser && !container.querySelector('.group-item')) {
+            const retry = document.createElement('button');
+            retry.className = 'secondary-btn';
+            retry.textContent = 'Загрузить группы ещё раз';
+            retry.onclick = loadGroups;
+            container.replaceChildren(retry);
+        }
+        return;
+    }
+    if (!currentUser || token !== localStorage.getItem('token') || request !== groupListRevision) return;
     container.innerHTML = '';
     if (groups.length === 0) { container.innerHTML = '<div class="empty-hint">Нет групп. Создайте первую!</div>'; return; }
     groups.forEach(group => {
         const div = document.createElement('div');
         div.className = 'group-item user-item';
         div.setAttribute('data-chat-key', 'group_' + group._id);
+        div.dataset.avatar=group.avatar || '👥';
         div.dataset.members=String(group.members.length);
         div.dataset.visibility=group.type;
         interactiveRow(div);
         div.onclick = () => switchGroupChat(group._id, group.name);
         div.innerHTML = `
-            <span class="user-avatar">${escapeHtml(group.avatar || '👥')}</span>
+            <span class="user-avatar mg-list-mark">${window.MeshtEmblems?.html(group.avatar, 'group') || renderAvatar(group.avatar || '👥',34)}</span>
             <div class="user-info-row" style="flex-direction:column;align-items:flex-start;gap:2px;">
                 <span class="user-name">${escapeHtml(group.name)}</span>
                 <span class="group-meta">${group.members.length} уч. · ${group.type === 'public' ? 'публичная' : 'закрытая'}</span>
@@ -1804,25 +1831,14 @@ async function loadGroups() {
     });
 }
 
-function openCreateGroupModal() {
-    document.getElementById('createGroupModal').classList.add('open');
-    loadFriendsForGroupModal();
-}
-function closeCreateGroupModal() {
-    document.getElementById('createGroupModal').classList.remove('open');
-    document.getElementById('newGroupName').value = '';
-    document.getElementById('newGroupDesc').value = '';
-    document.getElementById('groupMemberCheckboxes').innerHTML = '';
-    document.querySelector('input[name="groupType"][value="private"]').checked = true;
-    document.getElementById('groupTypeSelect').value = 'private';
-    document.getElementById('groupAvatarPreview').innerText = '👥';
-}
+function openCreateGroupModal() { MeshtGroups.openCreate(); }
+function closeCreateGroupModal() { MeshtGroups.closeCreate(); }
 
 function getGroupInviteLink() {
     const code = document.getElementById('groupInfoCode')?.innerText?.trim();
     if (!code) { showMeshtProblem('Код приглашения не найден.','Could not find the invitation code.'); return; }
     closeGroupInfoModal();
-    showInviteCode(code, document.getElementById('groupInfoName')?.innerText || '', 'private');
+    showInviteCode(code, document.getElementById('groupInfoName')?.textContent || '', document.getElementById('groupInfoCode').dataset.type);
 }
 
 function fallbackCopyLink(text) {
@@ -1835,59 +1851,36 @@ function fallbackCopyLink(text) {
     document.body.removeChild(ta);
 }
 
-async function loadFriendsForGroupModal() {
-    const token = localStorage.getItem('token');
-    const friends = await (await fetch('/api/friends', { headers: { 'Authorization': `Bearer ${token}` } })).json();
-    const container = document.getElementById('groupMemberCheckboxes');
-    container.innerHTML = '';
-    if (friends.length === 0) { container.innerHTML = '<div class="empty-hint">Нет друзей для добавления</div>'; return; }
-    friends.forEach(f => {
-        const label = document.createElement('label');
-        label.className = 'member-checkbox-label';
-        label.innerHTML = `<input type="checkbox" value="${escapeHtml(f.username)}"><span>${renderAvatar(f.avatar,28)} ${escapeHtml(f.username)}</span>`;
-        container.appendChild(label);
-    });
-}
-
-async function createGroup() {
-    const name = document.getElementById('newGroupName').value.trim();
-    if (!name) return showMeshtProblem('Введите название и повторите.','Enter a name and try again.','Нужно название','Name required');
-    const description = document.getElementById('newGroupDesc').value.trim();
-    const type = document.querySelector('input[name="groupType"]:checked').value;
-    const avatar = document.getElementById('groupAvatarPreview').innerText;
-    const members = [...document.querySelectorAll('#groupMemberCheckboxes input:checked')].map(cb => cb.value);
-    const token = localStorage.getItem('token');
-    const res = await fetch('/api/groups', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify({ name, description, type, avatar, members }) });
-    const data = await res.json();
-    if (res.ok) {
-        closeCreateGroupModal();
-        socket.emit('join_group_room', data.group._id);
-        loadGroups();
-        switchGroupChat(data.group._id, data.group.name);
-        setTimeout(() => showInviteCode(data.group.inviteCode, data.group.name, data.group.type), 300);
-    } else meshtActionError(data?.error);
-}
+async function loadFriendsForGroupModal() { return MeshtGroups.friends(); }
+async function createGroup() { return MeshtGroups.create(); }
 
 function showInviteCode(code, name, type) {
     document.getElementById('inviteCodeDisplay').innerText = code;
     document.getElementById('inviteCodeGroupName').innerText = name;
     document.getElementById('inviteCodeHint').innerText = type === 'public' ? 'Публичная группа. Код для прямого приглашения:' : 'Закрытая группа — только по коду:';
-    document.getElementById('inviteCodeModal').classList.add('open');
+    document.getElementById('copyCodeBtn').textContent='Скопировать код';
+    const box=document.getElementById('inviteCodeModal');
+    box.classList.add('open');
+    window.MeshtMobile?.open(box,closeInviteModal,'#copyCodeBtn');
 }
-function closeInviteModal() { document.getElementById('inviteCodeModal').classList.remove('open'); }
-function copyInviteCode() {
-    const code = document.getElementById('inviteCodeDisplay').innerText.trim();
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(code).then(() => {
-            const btn = document.getElementById('copyCodeBtn');
-            btn.innerText = '✓ Скопировано';
-            setTimeout(() => btn.innerText = 'Скопировать', 2000);
-        }).catch(() => fallbackCopy(code));
-    } else {
-        fallbackCopy(code);
+function closeInviteModal() {
+    const box=document.getElementById('inviteCodeModal');
+    box.classList.remove('open');
+    window.MeshtMobile?.closed(box,document.querySelector('.chat-title-wrap'));
+}
+async function copyInviteCode() {
+    const code=document.getElementById('inviteCodeDisplay').textContent.trim();
+    if(!code)return;
+    let copied=false;
+    try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(code);copied=true;}}catch{}
+    if(!copied)copied=fallbackCopy(code);
+    const btn=document.getElementById('copyCodeBtn');
+    btn.textContent=copied?'✓ Скопировано':'Выделите код и скопируйте';
+    if(!copied){
+        const range=document.createRange();range.selectNodeContents(document.getElementById('inviteCodeDisplay'));
+        const selection=window.getSelection();selection?.removeAllRanges();selection?.addRange(range);
     }
 }
-
 function copyGroupInfoCode() {
     const code = document.getElementById('groupInfoCode')?.innerText?.trim();
     if (!code) return;
@@ -1899,117 +1892,40 @@ function copyGroupInfoCode() {
 }
 
 function fallbackCopy(text) {
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    ta.style.cssText = 'position:fixed;opacity:0;top:0;left:0;';
-    document.body.appendChild(ta);
-    ta.focus(); ta.select();
-    try {
-        document.execCommand('copy');
-        const btn = document.getElementById('copyCodeBtn');
-        btn.innerText = '✓ Скопировано';
-        setTimeout(() => btn.innerText = 'Скопировать', 2000);
-    } catch(e) {}
-    document.body.removeChild(ta);
+    const ta=document.createElement('textarea');ta.value=text;
+    ta.style.cssText='position:fixed;opacity:0;top:0;left:0;';
+    const focus=document.activeElement;document.body.append(ta);ta.select();
+    try{return document.execCommand('copy');}catch{return false;}
+    finally{ta.remove();if(focus?.isConnected)focus.focus({preventScroll:true});}
 }
 
+let joiningGroup=false;
 async function joinByCode() {
-    const code = document.getElementById('joinCodeInput').value.trim().toUpperCase();
-    if (!code) return;
-    const token = localStorage.getItem('token');
-    const res = await fetch('/api/groups/join', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` }, body: JSON.stringify({ inviteCode: code }) });
-    const data = await res.json();
-    if (res.ok) {
-        document.getElementById('joinCodeInput').value = '';
-        socket.emit('join_group_room', data.group._id);
-        loadGroups();
-        switchGroupChat(data.group._id, data.group.name);
-    } else meshtActionError(data?.error);
+    const input=document.getElementById('joinCodeInput'),code=input.value.trim().toUpperCase();
+    if(!code||joiningGroup)return;
+    const token=localStorage.getItem('token'),btn=document.querySelector('#groups-tab .join-code-btn');
+    joiningGroup=true;btn.setAttribute('aria-disabled','true');
+    try{
+        const res=await fetch('/api/groups/join',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+          body:JSON.stringify({inviteCode:code}),signal:AbortSignal.timeout(15000)});
+        const data=await res.json();if(token!==localStorage.getItem('token'))return;
+        if(!res.ok){
+            if(res.status===404) return meshtActionError('Group not found');
+            return meshtActionError(data?.error);
+        }
+        input.value='';socket?.emit('join_group_room',data.group._id);
+        await loadGroups();
+        if(token===localStorage.getItem('token'))switchGroupChat(data.group._id,data.group.name);
+    }catch{if(token===localStorage.getItem('token'))showMeshtProblem('Не удалось проверить код. Попробуйте ещё раз.','Could not check the invitation code. Try again.');}
+    finally{joiningGroup=false;btn.removeAttribute('aria-disabled');}
 }
 
-document.getElementById('searchGroupInput')?.addEventListener('input', async (e) => {
-    const q = e.target.value;
-    if (q.length < 1) { document.getElementById('publicGroupResults').innerHTML = ''; return; }
-    const token = localStorage.getItem('token');
-    const groups = await (await fetch(`/api/groups/public?q=${encodeURIComponent(q)}`, { headers: { 'Authorization': `Bearer ${token}` } })).json();
-    const container = document.getElementById('publicGroupResults');
-    container.innerHTML = '';
-    if (groups.length === 0) { container.innerHTML = '<div class="empty-hint">Ничего не найдено</div>'; return; }
-    groups.forEach(group => {
-        const div = document.createElement('div');
-        div.className = 'user-item';
-        div.innerHTML = `<span class="user-avatar">${escapeHtml(group.avatar || '👥')}</span>
-            <div style="flex:1;"><div class="user-name">${escapeHtml(group.name)}</div><div style="font-size:11px;color:var(--text-secondary);">${group.members.length} участн.</div></div>
-            <button class="friend-request-btn" data-id="${group._id}" data-name="${escapeHtml(group.name)}">Вступить</button>`;
-        container.appendChild(div);
-    });
-    document.querySelectorAll('#publicGroupResults .friend-request-btn').forEach(btn => {
-        btn.addEventListener('click', async (e) => {
-            e.stopPropagation();
-            const res = await fetch(`/api/groups/${btn.dataset.id}/join`, { method: 'POST', headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` } });
-            const data = await res.json();
-            if (res.ok) { btn.innerText = '✓'; btn.disabled = true; socket.emit('join_group_room', btn.dataset.id); loadGroups(); switchGroupChat(btn.dataset.id, btn.dataset.name); }
-            else meshtActionError(data?.error);
-        });
-    });
+document.getElementById('joinCodeInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.isComposing) joinByCode();
 });
 
-async function showGroupInfo() {
-    if (!currentGroupId) return;
-    const token = localStorage.getItem('token');
-    const groups = await (await fetch('/api/groups', { headers: { 'Authorization': `Bearer ${token}` } })).json();
-    const group = groups.find(g => String(g._id) === String(currentGroupId));
-    if (!group) return;
-    const isOwner = group.owner === currentUser.username;
-
-    document.getElementById('groupInfoAvatar').innerText = group.avatar || '👥';
-    document.getElementById('groupInfoName').innerText = group.name;
-    document.getElementById('groupInfoType').innerText = group.type === 'public' ? '🌍 Публичная' : '🔒 Закрытая';
-    document.getElementById('groupInfoCode').innerText = group.inviteCode;
-
-    const descEl = document.getElementById('groupInfoDesc');
-    if (group.description) {
-        descEl.innerText = group.description;
-        descEl.style.display = 'block';
-    } else {
-        descEl.style.display = 'none';
-    }
-
-    document.getElementById('gpManageBtn').style.display = isOwner ? 'flex' : 'none';
-    document.getElementById('gpLeaveBtn').style.display = !isOwner ? 'flex' : 'none';
-    document.getElementById('gpAddMemberBtn').style.display = isOwner ? 'flex' : 'none';
-    document.getElementById('gpMembersCount').innerText = group.members.length;
-
-    // Fetch online status
-    let userMap = {};
-    try {
-        const allUsers = await (await fetch('/api/users/all', { headers: { 'Authorization': `Bearer ${token}` } })).json();
-        (Array.isArray(allUsers) ? allUsers : []).forEach(u => userMap[u.username] = u);
-    } catch(e) {}
-
-    document.getElementById('groupInfoMembers').innerHTML = group.members.map(m => {
-        const u = userMap[m] || {};
-        const avatar = u.avatar || '😀';
-        const online = u.online;
-        const isM = m === group.owner;
-        const displayName = u.displayName || m;
-        return `<div class="gp-member-item" style="cursor:pointer;" onclick="closeGroupInfoModal();openUserProfile('${escapeHtml(m)}')">
-            <div class="gp-member-avatar${online ? ' online' : ''}">${renderAvatar(avatar, 36)}</div>
-            <div class="gp-member-info">
-                <span class="gp-member-name" style="color:${u.color || 'var(--text-primary)'};">${escapeHtml(displayName)}</span>
-                <span class="gp-member-status">${online ? 'в сети' : 'не в сети'}</span>
-            </div>
-            ${isM ? '<span class="gp-member-role owner">владелец</span>' : ''}
-        </div>`;
-    }).join('');
-
-    // Update mute button state
-    const muteBtn = document.getElementById('gpMuteBtn');
-    if (muteBtn) updateMuteBtn(muteBtn, mutedGroups.has(String(currentGroupId)));
-    applyProfileBanner(document.querySelector('#groupInfoModal .gp-banner'), '', group.bannerColor);
-    document.getElementById('groupInfoModal').classList.add('open');
-}
-function closeGroupInfoModal() { document.getElementById('groupInfoModal').classList.remove('open'); }
+async function showGroupInfo() { return MeshtGroups.openProfile(); }
+function closeGroupInfoModal() { MeshtGroups.hideProfile(); }
 async function deleteGroup() {
     const id=currentGroupId;if(!id)return;
     const name=document.getElementById('groupInfoName')?.textContent?.trim()||'';
@@ -2403,7 +2319,7 @@ function openAvatarCropper(src, onDone) {
 }
 
 function isImgAvatar(avatar) {
-    return avatar && (avatar.startsWith('data:') || avatar.startsWith('http') || avatar.startsWith('/'));
+    return window.MeshtEmblems.isImage(avatar);
 }
 function renderAvatar(avatar, size = 40) {
     if (isImgAvatar(avatar)) {
@@ -2458,7 +2374,12 @@ function showToast(text, isError = false) {
 const colorInput = document.getElementById('colorInput');
 const nickColorHex = document.getElementById('nickColorHex');
 const nickColorChannels = ['nickRed','nickGreen','nickBlue'].map(id => document.getElementById(id));
+// Render legacy nicknames with a safe fallback, without rewriting stored records.
+function displayNicknameColor(value) {
+    return typeof value === 'string' && value.length === 7 && /^#[a-f0-9]{6}$/i.test(value) ? value : '#6ab0f3';
+}
 function nicknameHex(value) {
+    if(typeof value !== 'string') return '';
     const raw = value.trim().replace(/^#/, '').toLowerCase();
     return /^[0-9a-f]{6}$/.test(raw) ? '#' + raw : '';
 }
@@ -2783,7 +2704,7 @@ async function openAdminPanel() {
             <span style="font-size:20px;">${renderAvatar(u.avatar,32)}</span>
             <span style="flex:1; font-size:13px; color:var(--text-primary);">${escapeHtml(u.username)}</span>
             <span style="font-size:11px; color:${u.online ? '#22c55e' : 'var(--text-secondary)'};">${u.online ? '● online' : 'ofline'}</span>
-            ${u.username !== currentUser.username ? `<button onclick="adminDeleteUser('${escapeHtml(u.username)}')" style="background:rgba(239,68,68,0.1); border:none; color:#ef4444; border-radius:6px; padding:3px 8px; cursor:pointer; font-size:12px;">🗑</button>` : '<span style="font-size:11px; color:gold;">👑</span>'}
+            ${u.username !== currentUser.username ? `<button data-delete-user="${escapeHtml(u.username)}" style="background:rgba(239,68,68,0.1); border:none; color:#ef4444; border-radius:6px; padding:3px 8px; cursor:pointer; font-size:12px;">🗑</button>` : '<span style="font-size:11px; color:gold;">👑</span>'}
         </div>
     `).join('');
 
@@ -2791,12 +2712,16 @@ async function openAdminPanel() {
     const groups = await (await fetch('/api/admin/groups', { headers: { 'Authorization': `Bearer ${token}` } })).json();
     document.getElementById('adminGroupsList').innerHTML = groups.length === 0 ? '<div style="color:var(--text-secondary); font-size:13px;">Нет групп</div>' : groups.map(g => `
         <div style="display:flex; align-items:center; gap:10px; padding:8px 10px; border-radius:8px; background:rgba(255,255,255,0.03); margin-bottom:4px;">
-            <span style="font-size:20px;">${g.avatar || '👥'}</span>
+            <span style="font-size:20px;">${MeshtEmblems.html(g.avatar,'group')}</span>
             <span style="flex:1; font-size:13px; color:var(--text-primary);">${escapeHtml(g.name)}</span>
             <span style="font-size:11px; color:var(--text-secondary);">${g.members?.length || 0} уч.</span>
-            <button onclick="adminDeleteGroup('${g._id}')" style="background:rgba(239,68,68,0.1); border:none; color:#ef4444; border-radius:6px; padding:3px 8px; cursor:pointer; font-size:12px;">🗑</button>
+            <button data-delete-group="${escapeHtml(g._id)}" style="background:rgba(239,68,68,0.1); border:none; color:#ef4444; border-radius:6px; padding:3px 8px; cursor:pointer; font-size:12px;">🗑</button>
         </div>
     `).join('');
+    for (const b of document.querySelectorAll('#adminUsersList [data-delete-user]'))
+        b.addEventListener('click', () => adminDeleteUser(b.dataset.deleteUser));
+    for (const b of document.querySelectorAll('#adminGroupsList [data-delete-group]'))
+        b.addEventListener('click', () => adminDeleteGroup(b.dataset.deleteGroup));
 }
 
 async function adminDeleteUser(username) {
@@ -2892,6 +2817,7 @@ async function removeFriendCurrent() {
 function toggleGroupMenu() {
     const dropdown = document.getElementById('groupDropdown');
     const btn = document.querySelector('#groupMenuWrap .chat-call-btn');
+    btn.setAttribute('aria-expanded',String(!dropdown.classList.contains('open')));
     const messages = document.getElementById('messages');
     if (dropdown.classList.contains('open')) {
         dropdown.classList.remove('open');
@@ -2905,6 +2831,7 @@ function toggleGroupMenu() {
     messages.classList.add('menu-open');
 }
 function closeGroupMenu() {
+    document.querySelector('#groupMenuWrap .chat-call-btn').setAttribute('aria-expanded','false');
     document.getElementById('groupDropdown').classList.remove('open');
     document.getElementById('messages').classList.remove('menu-open');
 }
@@ -3161,7 +3088,7 @@ function vpFmt(s) {
 }
 
 function updateFriendPreview(username, msg) {
-    const item = document.querySelector(`.user-item[data-chat-key="dm_${username}"]`);
+    const item = document.querySelector(`.user-item[data-chat-key="dm_${CSS.escape(username)}"]`);
     if (!item) return;
     const isOwn = msg.from === currentUser?.username;
     const prefix = isOwn ? 'Вы: ' : '';
@@ -3399,10 +3326,18 @@ let currentChannelBanner = '';
 let currentPostId = null;
 
 async function loadChannels() {
-    const token = localStorage.getItem('token');
-    const res = await fetch('/api/channels', { headers: { Authorization: 'Bearer ' + token } });
-    if (!res.ok) return;
-    const channels = await res.json();
+    const account=currentUser?.username;
+    const seq=++pressListRequest;
+    let channels;
+    try {
+        const res=await apiFetch('/api/channels');
+        if(!res?.ok)throw Error();
+        channels=await res.json();
+    } catch {
+        if(seq===pressListRequest && account===currentUser?.username)showToast('Не удалось обновить каналы. Откройте раздел ещё раз.',true);
+        return;
+    }
+    if(seq!==pressListRequest || account!==currentUser?.username)return;
     const list = document.getElementById('channelsList');
     if (!list) return;
     list.innerHTML = '';
@@ -3418,14 +3353,15 @@ async function loadChannels() {
     channels.forEach(ch => {
         const div = document.createElement('div');
         div.className = 'channel-item';
+        div.classList.toggle('active-channel',String(currentChannelId)===String(ch._id));
         div.innerHTML = `
-            <span class="channel-avatar">${ch.avatar || '📢'}</span>
+            <span class="channel-avatar">${pressMarkHtml(ch.avatar)}</span>
             <div class="channel-info">
                 <div class="channel-name">${escapeHtml(ch.name)}</div>
                 <div class="channel-desc">${escapeHtml(ch.description || '')}</div>
             </div>
             <div class="channel-meta">
-                <span class="channel-subs">${ch.subscribers.length} подп.</span>
+                <span class="channel-subs">${ch.subscriberCount} подп.</span>
             </div>`;
         div.dataset.id = ch._id;
         interactiveRow(div);
@@ -3434,34 +3370,8 @@ async function loadChannels() {
     });
 }
 
-function openCreateChannelModal() {
-    document.getElementById('channelNameInput').value = '';
-    document.getElementById('channelDescInput').value = '';
-    document.getElementById('channelAvatarInput').value = '📢';
-    const prev = document.getElementById('channelAvatarPreview');
-    if (prev) prev.textContent = '📢';
-    const panel = document.getElementById('channelAvatarPanel');
-    if (panel) panel.style.display = 'none';
-    initChannelEmojiPicker();
-    document.getElementById('createChannelModal').classList.add('open');
-}
-
-async function createChannel() {
-    const token = localStorage.getItem('token');
-    const name = document.getElementById('channelNameInput').value.trim();
-    const description = document.getElementById('channelDescInput').value.trim();
-    const avatar = (document.getElementById('channelAvatarPreview')?.textContent.trim()) || document.getElementById('channelAvatarInput').value.trim() || '📢';
-    if (!name) return;
-    const res = await fetch('/api/channels', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-        body: JSON.stringify({ name, description, avatar })
-    });
-    if (res.ok) {
-        closeModal('createChannelModal');
-        loadChannels();
-    }
-}
+function openCreateChannelModal(){ pressFields(false); }
+function createChannel(){ return pressSubmit(false); }
 
 function channelAudience(count) {
     const forms = { one: 'подписчик', few: 'подписчика', many: 'подписчиков' };
@@ -3517,12 +3427,12 @@ async function openChannel(ch) {
         if (badge) badge.remove();
     }
 
-    document.getElementById('channelViewAvatar').textContent = ch.avatar || '📢';
     document.getElementById('channelViewName').textContent = ch.name;
-    document.getElementById('channelViewSubs').textContent = channelAudience(ch.subscribers.length);
+    document.getElementById('channelViewSubs').textContent = channelAudience(ch.subscriberCount);
 
     const isOwner = currentUser && ch.owner === currentUser.username;
-    const isSubbed = currentUser && ch.subscribers.includes(currentUser.username);
+    pressDesk(ch,isOwner);
+    const isSubbed = ch.subscribed;
     const subBtn = document.getElementById('channelSubBtn');
     subBtn.textContent = isSubbed ? 'Отписаться' : 'Подписаться';
     subBtn.className = isSubbed ? 'secondary-btn' : 'primary-btn';
@@ -3608,38 +3518,6 @@ function initPostEmojiPicker() {
     document.addEventListener('click', (ev) => { if (!panel.contains(ev.target) && ev.target !== toggleBtn) panel.classList.remove('open'); });
 }
 
-function initChannelEmojiPicker() {
-    const btn = document.getElementById('pickChannelAvatarBtn');
-    const panel = document.getElementById('channelAvatarPanel');
-    const preview = document.getElementById('channelAvatarPreview');
-    const grid = document.getElementById('channelEmojiGrid');
-    if (!btn || !panel || !preview || !grid) return;
-    // prevent double-init
-    if (btn._channelPickerInit) return;
-    btn._channelPickerInit = true;
-    grid.innerHTML = '';
-    CHANNEL_EMOJIS.forEach(e => {
-        const span = document.createElement('span');
-        span.textContent = e;
-        span.style.cssText = 'font-size:22px;cursor:pointer;text-align:center;padding:5px;border-radius:8px;display:flex;align-items:center;justify-content:center;transition:background 0.12s;';
-        span.onmouseover = () => span.style.background = 'rgba(85,136,204,0.2)';
-        span.onmouseout = () => span.style.background = '';
-        span.addEventListener('click', () => {
-            preview.textContent = e;
-            document.getElementById('channelAvatarInput').value = e;
-            panel.style.display = 'none';
-        });
-        grid.appendChild(span);
-    });
-    btn.onclick = (e) => {
-        e.stopPropagation();
-        panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
-    };
-    document.addEventListener('click', (e) => {
-        if (!panel.contains(e.target) && e.target !== btn) panel.style.display = 'none';
-    });
-}
-
 function observeChannelImpression(element) {
     const state=currentTimeline, id=element.dataset.id;
     if(state?.kind!=='channel'||!('IntersectionObserver' in window))return;
@@ -3662,28 +3540,22 @@ function renderPost(post, container, {historical=false}={}) {
     const isOwner = currentUser && currentChannelOwner === currentUser.username;
     const isLiked = currentUser && (post.likes||[]).includes(currentUser.username);
     const time = new Date(post.createdAt).toLocaleString('ru', { day:'numeric', month:'short', hour:'2-digit', minute:'2-digit' });
-    const reactions = post.reactions || [];
-    const reactionsHtml = reactions.filter(r => r.users.length > 0).map(r => {
-        const mine = currentUser && r.users.includes(currentUser.username);
-        return `<button class="post-reaction-pill ${mine ? 'mine' : ''}" onclick="toggleReaction('${post._id}', '${r.emoji}', this)">${r.emoji} <span>${r.users.length}</span></button>`;
-    }).join('');
-
     const div = document.createElement('div');
     div.className = 'channel-post';
     div.dataset.id = post._id;
     if(!historical && !MeshtPreferences.chooseMotion())div.style.cssText='opacity:0;transform:translateY(8px);transition:opacity .22s ease,transform .22s ease;';
     const chanName = document.getElementById('channelViewName')?.textContent || '';
-    const chanAvatar = document.getElementById('channelViewAvatar')?.textContent || '📢';
+    const chanAvatar = pressChannel?.avatar;
     div.innerHTML = `
         <div class="post-row">
-            <span class="post-channel-avatar" data-channel-avatar="${currentChannelId}">${escapeHtml(chanAvatar)}</span>
+            <span class="post-channel-avatar" data-channel-avatar="${currentChannelId}">${pressMarkHtml(chanAvatar)}</span>
             <div class="post-right">
                 <div class="post-bubble">
-                    <div class="post-channel-name">${escapeHtml(chanName)}</div>
+                    <div class="press-post-byline"><div class="post-channel-name">${escapeHtml(chanName)}</div><button class="press-post-more" type="button" aria-label="Действия с выпуском">•••</button></div>
+                    ${post.section ? '<span class="press-post-section">'+escapeHtml(post.section)+'</span>' : ''}
                     ${post.imageUrl ? MeshtPreferences.photo(post.imageUrl,'post') : ''}
                     ${post.text ? `<div class="post-bubble-text">${escapeHtml(post.text)}</div>` : ''}
                     <div class="post-bubble-footer">
-                        ${reactionsHtml ? `<div class="post-reactions">${reactionsHtml}</div>` : ''}
                         <span class="post-bubble-views">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="12" height="12"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
                             ${post.views || 0}
@@ -3698,6 +3570,8 @@ function renderPost(post, container, {historical=false}={}) {
             </div>
         </div>`;
 
+    pressReactions(post._id,post.reactions,div);
+    div.querySelector('.press-post-more').onclick=e=>{const r=e.currentTarget.getBoundingClientRect();openPostMenu(post,div,isOwner,{clientX:r.left,clientY:r.bottom});document.querySelector('#msgContextMenu button')?.focus();};
     // Правый клик — контекстное меню как у сообщений
     div.addEventListener('contextmenu', (e) => {
         e.preventDefault();
@@ -3709,37 +3583,12 @@ function renderPost(post, container, {historical=false}={}) {
     observeChannelImpression(div);
 }
 
-function toggleReactionPicker(postId, btn) {
-    document.querySelectorAll('.post-reaction-picker').forEach(p => p.remove());
-    const picker = document.createElement('div');
-    picker.className = 'post-reaction-picker';
-    picker.innerHTML = REACTION_EMOJIS.map(e => `<button onclick="toggleReaction('${postId}', '${e}', this.closest('.channel-post').querySelector('.post-reactions') || null); this.closest('.post-reaction-picker').remove();">${e}</button>`).join('');
-    btn.parentNode.insertBefore(picker, btn.nextSibling);
-    setTimeout(() => document.addEventListener('click', function h(e) {
-        if (!picker.contains(e.target) && e.target !== btn) { picker.remove(); document.removeEventListener('click', h); }
-    }), 10);
-}
-
-async function toggleReaction(postId, emoji, refEl) {
-    const token = localStorage.getItem('token');
-    const res = await fetch(`/api/posts/${postId}/react`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token }, body: JSON.stringify({ emoji }) });
-    if (!res.ok) return;
-    const data = await res.json();
-    // Re-render reactions on post
-    const postEl = document.querySelector(`.channel-post[data-id="${postId}"]`);
-    if (!postEl) return;
-    let reactDiv = postEl.querySelector('.post-reactions');
-    const newReactions = data.reactions.filter(r => r.users.length > 0);
-    if (newReactions.length === 0) { if (reactDiv) reactDiv.remove(); return; }
-    if (!reactDiv) {
-        reactDiv = document.createElement('div');
-        reactDiv.className = 'post-reactions';
-        postEl.querySelector('.post-text, .post-image')?.after(reactDiv) || postEl.querySelector('.post-footer').before(reactDiv);
-    }
-    reactDiv.innerHTML = newReactions.map(r => {
-        const mine = currentUser && r.users.includes(currentUser.username);
-        return `<button class="post-reaction-pill ${mine ? 'mine' : ''}" onclick="toggleReaction('${postId}', '${r.emoji}', this)">${r.emoji} <span>${r.users.length}</span></button>`;
-    }).join('');
+async function toggleReaction(postId, emoji) {
+    try {
+        const res=await apiFetch('/api/posts/'+encodeURIComponent(postId)+'/react', {method:'POST',body:JSON.stringify({emoji})});
+        if(!res?.ok)throw Error();
+        pressReactions(postId,(await res.json()).reactions);
+    } catch { showToast('Не удалось сохранить реакцию. Повторите ещё раз.',true); }
 }
 
 async function deletePost(postId, row) {
@@ -3747,7 +3596,12 @@ async function deletePost(postId, row) {
         title:meshtUi('Удалить публикацию?','Delete post?'),
         message:meshtUi('Публикация и её комментарии будут удалены из канала навсегда.','The post and its comments will permanently be removed from the channel.')
     },'/api/posts/'+encodeURIComponent(postId));
-    if(ok)(row?.closest('.channel-post')||document.querySelector(`.channel-post[data-id="${postId}"]`))?.remove();
+    if(!ok)return;
+    const target=row?.closest('.channel-post')||document.querySelector(`.channel-post[data-id="${postId}"]`);
+    target?.remove();
+    const list=document.getElementById('channelPostsList');
+    if(currentChannelId && !list.querySelector('.channel-post')) await loadChannelPosts();
+    showToast('Публикация удалена.');
 }
 async function deleteChannel() {
     const id=currentChannelId;if(!id)return;
@@ -3757,7 +3611,8 @@ async function deleteChannel() {
         message:meshtUi(`Канал «${name}» и его публикации будут удалены для всех подписчиков. Это нельзя отменить.`,`The channel “${name}” and its posts will be deleted for all subscribers. This cannot be undone.`)
     },'/api/channels/'+encodeURIComponent(id));
     if(!ok)return;
-    if(String(currentChannelId)===String(id)){closeChannelManage();closeChat();}
+    if(String(currentChannelId)===String(id)){closeChannelManage();closeChannelProfile();closeChat();}
+    showToast('Канал удалён.');
     loadChannels();
 }
 
@@ -3771,6 +3626,8 @@ function toggleChannelMenu() {
     dropdown.style.right = (window.innerWidth - rect.right) + 'px';
     dropdown.style.left = 'auto';
     dropdown.classList.add('open');
+    btn.setAttribute('aria-expanded','true');
+    dropdown.querySelector('button').focus();
     setTimeout(() => document.addEventListener('click', function h(e) {
         if (!e.target.closest('#channelMenuWrap')) {
             closeChannelMenu();
@@ -3780,7 +3637,11 @@ function toggleChannelMenu() {
 }
 function closeChannelMenu() {
     const dropdown = document.getElementById('channelDropdown');
-    if (dropdown) dropdown.classList.remove('open');
+    if (!dropdown?.classList.contains('open'))return;
+    const opener=document.querySelector('#channelMenuWrap > button');
+    opener.setAttribute('aria-expanded','false');
+    if(dropdown.contains(document.activeElement))opener.focus();
+    dropdown.classList.remove('open');
 }
 
 async function clearChannelHistory() {
@@ -3819,15 +3680,23 @@ async function toggleLike(postId, btn) {
 }
 
 async function toggleSubscribe() {
-    const token = localStorage.getItem('token');
-    const res = await fetch(`/api/channels/${currentChannelId}/subscribe`, { method: 'POST', headers: { Authorization: 'Bearer ' + token } });
-    if (!res.ok) return;
-    const data = await res.json();
-    const btn = document.getElementById('channelSubBtn');
-    btn.textContent = data.subscribed ? 'Отписаться' : 'Подписаться';
-    btn.className = data.subscribed ? 'secondary-btn' : 'primary-btn';
-    document.getElementById('channelViewSubs').textContent = channelAudience(data.count);
-    loadChannels();
+    const ch=pressChannel, btn=document.getElementById('channelSubBtn');
+    if(btn.disabled||!ch||ch.owner===currentUser?.username)return;
+    btn.disabled=true;
+    try {
+        const res=await apiFetch('/api/channels/'+encodeURIComponent(ch._id)+'/subscribe',{method:'POST',body:JSON.stringify({subscribed:!ch.subscribed})});
+        if(!res?.ok)throw Error();
+        const data=await res.json();
+        if(pressChannel!==ch || currentChannelId!==ch._id)return;
+        ch.subscribed=data.subscribed;
+        ch.subscriberCount=data.count;
+        btn.textContent = data.subscribed ? 'Отписаться' : 'Подписаться';
+        btn.className = data.subscribed ? 'secondary-btn' : 'primary-btn';
+        document.getElementById('channelViewSubs').textContent = channelAudience(data.count);
+        loadChannels();
+        return true;
+    } catch { showToast('Подписка не изменилась. Проверьте соединение и повторите.',true); }
+    finally { btn.disabled=false; }
 }
 
 function openPostEditor() {
@@ -3837,12 +3706,13 @@ function openPostEditor() {
 
 let channelPublishing=false;
 async function submitPost() {
-    const account=currentUser?.username, channel=String(currentChannelId||'');
+    const account=currentUser?.username, channel=String(currentChannelId||''), section=document.getElementById('channelSectionSelect').value;
     const input=document.getElementById('postTextInput'), original=input.value, text=original.trim();
     const file=document.getElementById('postImageInput').files[0];
     if(channelPublishing||!account||!channel||(!text&&!file))return;
     if(file?.size>10*1024*1024)return showToast('Фото должно быть меньше 10 МиБ.',true);
     channelPublishing=true;
+    document.getElementById('postSendBtn').disabled=true;
     try{
         let imageUrl=null;
         if(file){
@@ -3853,26 +3723,32 @@ async function submitPost() {
             imageUrl=data.imageUrl;
         }
         if(account!==currentUser?.username)return;
-        const res=await apiFetch('/api/channels/'+encodeURIComponent(channel)+'/posts',{method:'POST',body:JSON.stringify({text,imageUrl})});
-        if(!res?.ok)throw Error('Не удалось опубликовать. Проверьте соединение и права.');
-        const post=await res.json();
+        const res=await apiFetch('/api/channels/'+encodeURIComponent(channel)+'/posts',{method:'POST',body:JSON.stringify({text,imageUrl,section})});
+        const post=await res?.json();
+        if(!res?.ok)throw Error(post?.error||'Не удалось опубликовать. Проверьте соединение и права.');
+        if(account!==currentUser?.username)return;
+        if(pressDrafts.get(channel)?.text===original)pressDrafts.delete(channel);
         if(channel===String(currentChannelId)){
             if(input.value===original)input.value='';
             if(document.getElementById('postImageInput').files[0]===file)clearPostImage();
-            appendChannelPost(post);
+            if(pressFilter && pressFilter!==section)pressNode('channelSectionNav').firstElementChild.click();
+            else appendChannelPost(post);
         }
         showToast('Публикация добавлена.');
     }catch(error){showToast(error.message==='Failed to fetch'?'Нет соединения. Не удалось подтвердить публикацию.':error.message,true);}
-    finally{channelPublishing=false;}
+    finally{channelPublishing=false;document.getElementById('postSendBtn').disabled=false;}
 }
 
 async function openComments(postId) {
     currentPostId = postId;
     const panel = document.getElementById('commentsPanel');
-    const inner = document.getElementById('commentsPanelInner');
-    document.getElementById('commentInput').value = '';
-    panel.style.display = 'flex';
-    requestAnimationFrame(() => { inner.style.transform = 'translateX(0)'; });
+    const root=pressNode('channelPostsList').querySelector('.channel-post[data-id="'+postId+'"]');
+    pressNode('commentsPostPreview').textContent=root?.querySelector('.post-bubble-text')?.textContent || (root?.querySelector('img')?'Выпуск с фотографией':'Выпуск');
+    pressNode('pressCommentStatus').textContent='';pressNode('commentsList').textContent='Загружаем обсуждение…';
+    pressNode('commentsCount').textContent='';
+    pressNode('commentInput').value = '';
+    if(!panel.open)panel.showModal();
+    panel.onclose=()=>{if(!panel.open){currentPostId=null;pressNode('commentsEmojiPickerPanel').classList.remove('open');}};
     // Setup Enter key (only once)
     const input = document.getElementById('commentInput');
     if (!input._commentHandler) {
@@ -3884,12 +3760,7 @@ async function openComments(postId) {
     await loadComments();
 }
 
-function closeComments() {
-    const panel = document.getElementById('commentsPanel');
-    const inner = document.getElementById('commentsPanelInner');
-    inner.style.transform = 'translateX(100%)';
-    setTimeout(() => { panel.style.display = 'none'; }, 250);
-}
+function closeComments() {currentPostId=null;document.getElementById('commentsPanel').close();}
 
 function toggleCommentsEmoji() {
     const p = document.getElementById('commentsEmojiPickerPanel');
@@ -3941,9 +3812,22 @@ function initCommentsEmojiPicker() {
 
 async function loadComments() {
     const token = localStorage.getItem('token');
-    const res = await fetch(`/api/posts/${currentPostId}/comments`, { headers: { Authorization: 'Bearer ' + token } });
-    if (!res.ok) return;
-    const comments = await res.json();
+    const post=currentPostId;
+    const account=currentUser?.username;
+    let comments;
+    try{
+        const res=await fetch('/api/posts/'+post+'/comments',{headers:{Authorization:'Bearer '+token}});
+        if(!res.ok)throw Error();
+        comments=await res.json();
+    }catch{
+        if(post!==currentPostId || account!==currentUser?.username)return;
+        const b=document.createElement('button');b.type='button';b.className='secondary-btn';b.textContent='Не удалось загрузить. Повторить';b.onclick=loadComments;
+        pressNode('commentsList').replaceChildren(b);return;
+    }
+    if(account!==currentUser?.username)return;
+    if(post!==currentPostId)return;
+    const counter=document.getElementById('commentCount_'+currentPostId);
+    if(counter)counter.textContent=comments.length||'Комментировать';
     const list = document.getElementById('commentsList');
     const countEl = document.getElementById('commentsCount');
     if (countEl) countEl.textContent = comments.length > 0 ? comments.length + ' коммент.' : '';
@@ -3971,31 +3855,36 @@ async function loadComments() {
         const cName = cachedC?.displayName || c.displayName || c.from;
         const time = new Date(c.createdAt).toLocaleTimeString('ru', {hour:'2-digit',minute:'2-digit'});
         div.innerHTML = `
-            <div class="cmt-avatar" onclick="closeComments();openUserProfile('${escapeHtml(c.from)}')" style="cursor:pointer;">${renderAvatar(cAvatar, 36)}</div>
+            <div class="cmt-avatar" style="cursor:pointer;">${renderAvatar(cAvatar, 36)}</div>
             <div class="cmt-body">
                 <div class="cmt-header">
-                    <span class="cmt-name" style="color:${c.color||'var(--accent)'}">${escapeHtml(cName)}</span>
+                    <span class="cmt-name" style="color:${/^#[a-f0-9]{6}$/i.test(c.color)?c.color:'var(--accent)'}">${escapeHtml(cName)}</span>
                     <span class="cmt-time">${time}</span>
                 </div>
                 <div class="cmt-text">${escapeHtml(c.text)}</div>
             </div>`;
+        const face=div.querySelector('.cmt-avatar');
+        interactiveRow(face);
+        face.onclick=()=>{closeComments();openUserProfile(c.from);};
         list.appendChild(div);
     });
     list.scrollTop = list.scrollHeight;
 }
 
 async function submitComment() {
-    const token = localStorage.getItem('token');
-    const input = document.getElementById('commentInput');
-    const text = input.value.trim();
-    if (!text) return;
-    input.value = '';
-    const res = await fetch(`/api/posts/${currentPostId}/comments`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-        body: JSON.stringify({ text })
-    });
-    if (res.ok) await loadComments();
+    const input=pressNode('commentInput'), btn=pressNode('commentsPanel').querySelector('button[onclick="submitComment()"]');
+    const original=input.value, text=original.trim(), post=currentPostId, account=currentUser?.username, output=pressNode('pressCommentStatus');
+    if(!text||!post||!account||btn.disabled)return;
+    btn.disabled=true;output.textContent='Отправляем…';
+    try {
+        const res=await apiFetch('/api/posts/'+encodeURIComponent(post)+'/comments',{method:'POST',body:JSON.stringify({text})});
+        if(!res?.ok)throw Error();
+        if(post!==currentPostId||account!==currentUser?.username)return;
+        if(input.value===original)input.value='';
+        output.textContent='';await loadComments();
+    }catch{
+        if(post===currentPostId&&account===currentUser?.username)output.textContent='Не удалось отправить. Текст остался в поле.';
+    }finally{btn.disabled=false;}
 }
 
 // Подгружаем каналы при переключении на таб
@@ -4045,7 +3934,7 @@ document.addEventListener('DOMContentLoaded', () => {
 function applyProfileBanner(element, image = '', color = '') {
     if (!element) return;
     element.style.removeProperty('background');
-    if (/^data:image\/(?:png|webp|jpeg);base64,[A-Za-z0-9+/=]+$/i.test(image)) {
+    if (window.MeshtBureauBanners.isRaster(image)) {
         element.style.background = `url("${image}") center/cover no-repeat`;
     } else if (isBannerColor(color)) {
         element.style.background = color;
@@ -4053,7 +3942,7 @@ function applyProfileBanner(element, image = '', color = '') {
 }
 
 function isBannerColor(value) {
-    return typeof value === 'string' && /^(?:#[0-9a-f]{3,8}|linear-gradient\([0-9a-f#%.,\sdeg+-]+\))$/i.test(value);
+    return !!value && window.MeshtBureauBanners.isColor(value);
 }
 
 function ownProfileStatus(text) {
@@ -4149,10 +4038,7 @@ async function saveOpAvatar(avatar) {
     for (const id of ['opAvatar','settingsAvatar','burgerAvatar']) {
         const el = document.getElementById(id);
         if (!el) continue;
-        const img = new Image();
-        img.src = avatar; img.alt = '';
-        img.style.cssText = 'width:100%;height:100%;border-radius:50%;object-fit:cover';
-        el.replaceChildren(img);
+        window.MeshtEmblems.paint(el, avatar, 'user');
     }
     return true;
 }
@@ -4217,59 +4103,41 @@ async function saveOpBirthdate() {
 function openChannelProfile() {
     if (!currentChannelId) return;
     const panel = document.getElementById('channelProfilePanel');
+    clearTimeout(panel.pressCloseTimer);
     const inner = document.getElementById('channelProfileInner');
     // Fill data
-    document.getElementById('cpAvatar').textContent = document.getElementById('channelViewAvatar').textContent;
+    pressPaint(document.getElementById('cpAvatar'),pressChannel?.avatar);
     document.getElementById('cpName').textContent = document.getElementById('channelViewName').textContent;
     document.getElementById('cpSubs').textContent = document.getElementById('channelViewSubs').textContent;
     // Owner section
     const isOwner = currentUser && currentChannelOwner === currentUser.username;
     document.getElementById('cpManageBtn').style.display = isOwner ? 'flex' : 'none';
-    document.getElementById('cpLeaveBtn').style.display = isOwner ? 'none' : 'flex';
-    applyProfileBanner(inner.querySelector('.cp-banner'), '', currentChannelBanner);
+    document.getElementById('cpLeaveBtn').style.display = !isOwner && pressChannel.subscribed ? 'flex' : 'none';
+    pressProfileCover();
     // Update mute button state
     const cpMuteBtn = document.getElementById('cpMuteBtn');
-    if (cpMuteBtn) updateMuteBtn(cpMuteBtn, mutedChannels.has(String(currentChannelId)));
+    if (cpMuteBtn) updateMuteBtn(cpMuteBtn, isChannelMuted(currentChannelId));
     panel.style.display = 'flex';
-    requestAnimationFrame(() => { requestAnimationFrame(() => { inner.style.transform = 'scale(1)'; inner.style.opacity = '1'; }); });
+    panel.querySelector('.mp-profile-close').focus({preventScroll:true});
+    requestAnimationFrame(() => { inner.style.transform = 'scale(1)'; inner.style.opacity = '1'; });
 }
 function closeChannelProfile() {
     const panel = document.getElementById('channelProfilePanel');
     const inner = document.getElementById('channelProfileInner');
     inner.style.transform = 'scale(0.92)';
-inner.style.opacity = '0';
-setTimeout(() => panel.style.display = 'none', 220);
+    inner.style.opacity = '0';
+    panel.pressCloseTimer=setTimeout(() => panel.style.display='none',MeshtPreferences.chooseMotion()?0:220);
+    document.querySelector('.press-header-title')?.focus({preventScroll:true});
 }
 async function unsubscribeChannel() {
-    if (!currentChannelId) return;
-    const token = localStorage.getItem('token');
-    const res = await fetch(`/api/channels/${currentChannelId}/unsubscribe`, {
-        method: 'POST',
-        headers: { Authorization: 'Bearer ' + token }
-    });
-    if (res.ok) {
-        closeChannelProfile();
-        currentChannelId = null; currentChannelOwner = null;
-        document.getElementById('channelViewPanel').style.display = 'none';
-        document.getElementById('channelView').style.display = 'none';
-        loadChannels();
-        if (window.innerWidth <= 768) { sidebar.classList.add('open'); document.getElementById('noChatSelected').style.display = 'none'; }
-        else document.getElementById('noChatSelected').style.display = 'flex';
-    }
+    if (!pressChannel?.subscribed || !await toggleSubscribe())return;
+    closeChannelProfile();
+    closeChat();
 }
 function openChannelManage() {
-    if (!currentChannelId) return;
+    if (!currentChannelId || currentChannelOwner !== currentUser?.username) return;
     _selectedChannelBanner = null;
-    const avatar = document.getElementById('channelViewAvatar')?.textContent || '📢';
-    const name = document.getElementById('channelViewName')?.textContent || '';
-    document.getElementById('cmAvatarPreview').innerText = avatar;
-    document.getElementById('cmNameInput').value = name;
-    document.getElementById('cmDescInput').value = '';
-    document.getElementById('cmAvatarPanel').style.display = 'none';
-    const CM_EMOJIS = ['📢','📡','📻','🎙️','🔔','💬','🌐','🔥','⭐','💡','🎯','🚀','🎮','🎵','🏆','❤️','🎉','🌈','💎','🦁','🐉','🌙','☀️','🌊','🤖','🎨','📚','🍕','🎪','🎭'];
-    document.getElementById('cmAvatarGrid').innerHTML = CM_EMOJIS.map(e =>
-        `<button onclick="selectCmAvatar('${e}')" style="font-size:22px;background:none;border:none;cursor:pointer;padding:4px;border-radius:8px;transition:background 0.15s;" onmouseover="this.style.background='rgba(255,255,255,0.1)'" onmouseout="this.style.background='none'">${e}</button>`
-    ).join('');
+    pressFields(true);
     // Banner colors
     const BANNER_COLORS = [
         { label: 'По умолчанию', value: '' },
@@ -4283,24 +4151,16 @@ function openChannelManage() {
         { label: '', value: 'linear-gradient(135deg, #111 0%, #333 100%)' },
     ];
     const currentColor = currentChannelBanner;
-    document.getElementById('cmBannerColors').innerHTML = BANNER_COLORS.map(c =>
-        `<button onclick="selectBannerColor(this, '${c.value}', 'channel')"
-            style="width:32px;height:32px;border-radius:50%;border:3px solid ${currentColor===c.value?'var(--accent)':'transparent'};cursor:pointer;background:${c.value||'var(--glass-input)'};transition:border 0.15s;flex-shrink:0;"
-            title="${c.label||c.value}"></button>`
-    ).join('');
-    document.getElementById('channelManageModal').classList.add('open');
+    const swatches = document.getElementById('cmBannerColors');
+    swatches.replaceChildren();
+    const names=['Без цвета','Роза','Индиго','Мох','Янтарь','Киноварь','Аметист','Бирюза','Графит'];
+    BANNER_COLORS.forEach((c,i)=>{
+        const btn=document.createElement('button');btn.type='button';btn.style.background=c.value||'var(--ed-surface)';
+        btn.dataset.color=c.value;btn.title=names[i];btn.setAttribute('aria-label',names[i]);btn.setAttribute('aria-pressed',String(!pressChannel.bannerPlate && currentColor===c.value));
+        btn.onclick=()=>{for(const child of swatches.children)child.setAttribute('aria-pressed',String(child===btn));_selectedChannelBanner=c.value;pressNode('cmPlateInput').value='';pressCover(true);};swatches.append(btn);
+    });
 }
-function closeChannelManage() {
-    document.getElementById('channelManageModal').classList.remove('open');
-}
-function toggleCmAvatarPanel() {
-    const p = document.getElementById('cmAvatarPanel');
-    p.style.display = p.style.display === 'none' ? 'block' : 'none';
-}
-function selectCmAvatar(emoji) {
-    document.getElementById('cmAvatarPreview').innerText = emoji;
-    document.getElementById('cmAvatarPanel').style.display = 'none';
-}
+function closeChannelManage(){document.getElementById('channelManageModal').close();}
 let _selectedChannelBanner = null;
 let _selectedGroupBanner = null;
 function selectBannerColor(btn, color, type) {
@@ -4310,34 +4170,7 @@ function selectBannerColor(btn, color, type) {
     if (type === 'channel') _selectedChannelBanner = color;
     else _selectedGroupBanner = color;
 }
-async function saveChannelManage() {
-    const token = localStorage.getItem('token');
-    const avatar = document.getElementById('cmAvatarPreview').innerText;
-    const name = document.getElementById('cmNameInput').value.trim();
-    const description = document.getElementById('cmDescInput').value.trim();
-    if (!name) { showMeshtProblem('Введите название и повторите.','Enter a name and try again.','Нужно название','Name required'); return; }
-    const bannerColor = _selectedChannelBanner ?? undefined;
-    const res = await fetch(`/api/channels/${currentChannelId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-        body: JSON.stringify({ avatar, name, description, bannerColor })
-    });
-    if (res.ok) {
-        document.getElementById('channelViewAvatar').textContent = avatar;
-        document.getElementById('channelViewName').textContent = name;
-        document.getElementById('cpAvatar').textContent = avatar;
-        document.getElementById('cpName').textContent = name;
-        const item = document.querySelector(`.channel-item[data-id="${currentChannelId}"] .channel-avatar`);
-        if (item) item.textContent = avatar;
-        document.querySelectorAll(`.post-channel-avatar[data-channel-avatar="${currentChannelId}"]`).forEach(el => el.textContent = avatar);
-        if (bannerColor !== undefined) {
-            currentChannelBanner = bannerColor;
-            applyProfileBanner(document.querySelector('#channelProfileInner .cp-banner'), '', bannerColor);
-        }
-        _selectedChannelBanner = null;
-        closeChannelManage();
-    } else { showMeshtProblem('Не удалось сохранить. Проверьте соединение и повторите.','Could not save your changes. Check the connection and try again.'); }
-}
+function saveChannelManage(){ return pressSubmit(true); }
 
 // Mute toggles
 function toggleGroupMute(btn) {
@@ -4348,13 +4181,11 @@ function toggleGroupMute(btn) {
     updateMuteBtn(btn, !muted);
 }
 function toggleChannelMute(btn) {
-    if (!currentChannelId) return;
-    const muted = mutedChannels.has(currentChannelId);
-    if (muted) { mutedChannels.delete(currentChannelId); } else { mutedChannels.add(currentChannelId); }
-    localStorage.setItem('mutedChannels', JSON.stringify([...mutedChannels]));
-    updateMuteBtn(btn, !muted);
+    if(!currentChannelId)return;
+    document.getElementById('meshtChannelMute')?.click();updateMuteBtn(btn,isChannelMuted(currentChannelId));
 }
 function updateMuteBtn(btn, muted) {
+    btn.setAttribute('aria-pressed',String(!muted));
     const svg = btn.querySelector('svg');
     if (muted) {
         btn.style.opacity = '0.5';
@@ -4365,133 +4196,17 @@ function updateMuteBtn(btn, muted) {
         if (svg) svg.innerHTML = '<path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/>';
     }
 }
-async function setChannelAvatar(emoji) {
-    const token = localStorage.getItem('token');
-    const res = await fetch(`/api/channels/${currentChannelId}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-        body: JSON.stringify({ avatar: emoji })
-    });
-    if (res.ok) {
-        document.getElementById('channelViewAvatar').textContent = emoji;
-        document.getElementById('cpAvatar').textContent = emoji;
-        // Обнови в списке
-        const item = document.querySelector(`.channel-item[data-id="${currentChannelId}"] .channel-avatar`);
-        if (item) item.textContent = emoji;
-        document.querySelectorAll(`.post-channel-avatar[data-channel-avatar="${currentChannelId}"]`).forEach(el => {
-    el.textContent = emoji;
-});
-    }
-}
-
 // ========== Group Settings ==========
-const GS_EMOJIS = ['👥','🔥','💬','🎮','🎵','📚','🏆','⚡','🌟','💎','🚀','🎯','🌈','🦁','🐯','🦊','🐺','🦅','🐉','🌊','🎭','🎪','🎸','🎤','🏀','⚽','🎲','🃏','🌙','☀️','💡','🔮','🛡️','⚔️','🎓','🏛️','🌺','🍀','💰','🎁'];
+async function openGroupSettings() { return MeshtGroups.edit(); }
+function closeGroupSettings() { MeshtGroups.closeEdit(); }
+function toggleGsAvatarPanel() { MeshtGroups.chooseMark('gsAvatarPreview','mgEditMark'); }
+function selectGsAvatar(value) { MeshtGroups.paintMark('gsAvatarPreview',value); }
+async function saveGroupSettings() { return MeshtGroups.saveEdit(); }
 
-async function openGroupSettings() {
-    if (!currentGroupId) return;
-    _selectedGroupBanner = null;
-    const token = localStorage.getItem('token');
-    const groups = await (await fetch('/api/groups', { headers: { 'Authorization': `Bearer ${token}` } })).json();
-    const group = groups.find(g => String(g._id) === String(currentGroupId));
-    if (!group) return;
-
-    document.getElementById('gsAvatarPreview').innerText = group.avatar || '👥';
-    document.getElementById('gsNameInput').value = group.name || '';
-    document.getElementById('gsDescInput').value = group.description || '';
-    document.getElementById('gsAvatarPanel').style.display = 'none';
-
-    // Build emoji grid
-    const grid = document.getElementById('gsAvatarGrid');
-    grid.innerHTML = GS_EMOJIS.map(e =>
-        `<button onclick="selectGsAvatar('${e}')" style="font-size:22px;background:none;border:none;cursor:pointer;padding:4px;border-radius:8px;transition:background 0.15s;" onmouseover="this.style.background='rgba(255,255,255,0.1)'" onmouseout="this.style.background='none'">${e}</button>`
-    ).join('');
-
-    // Banner colors
-    const BANNER_COLORS = [
-        { value: '' },
-        { value: 'linear-gradient(135deg, #5588cc 0%, #7c6eaf 100%)' },
-        { value: 'linear-gradient(135deg, #cc5588 0%, #af6e7c 100%)' },
-        { value: 'linear-gradient(135deg, #22c55e 0%, #16a34a 100%)' },
-        { value: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)' },
-        { value: 'linear-gradient(135deg, #ef4444 0%, #b91c1c 100%)' },
-        { value: 'linear-gradient(135deg, #8b5cf6 0%, #6d28d9 100%)' },
-        { value: 'linear-gradient(135deg, #06b6d4 0%, #0284c7 100%)' },
-        { value: 'linear-gradient(135deg, #111 0%, #333 100%)' },
-    ];
-    const currentColor = group.bannerColor || '';
-    document.getElementById('gsBannerColors').innerHTML = BANNER_COLORS.map(c =>
-        `<button onclick="selectBannerColor(this, '${c.value}', 'group')"
-            style="width:32px;height:32px;border-radius:50%;border:3px solid ${currentColor===c.value?'var(--accent)':'transparent'};cursor:pointer;background:${c.value||'var(--glass-input)'};transition:border 0.15s;flex-shrink:0;"></button>`
-    ).join('');
-
-    document.getElementById('groupSettingsModal').classList.add('open');
-}
-
-function closeGroupSettings() {
-    document.getElementById('groupSettingsModal').classList.remove('open');
-}
-
-function toggleGsAvatarPanel() {
-    const p = document.getElementById('gsAvatarPanel');
-    p.style.display = p.style.display === 'none' ? 'block' : 'none';
-}
-
-function selectGsAvatar(emoji) {
-    document.getElementById('gsAvatarPreview').innerText = emoji;
-    document.getElementById('gsAvatarPanel').style.display = 'none';
-}
-
-async function saveGroupSettings() {
-    const token = localStorage.getItem('token');
-    const name = document.getElementById('gsNameInput').value.trim();
-    const description = document.getElementById('gsDescInput').value.trim();
-    const avatar = document.getElementById('gsAvatarPreview').innerText;
-
-    if (!name) { showMeshtProblem('Введите название группы.','Enter a group name.','Нужно название','Name required'); return; }
-
-    const bannerColor = _selectedGroupBanner ?? undefined;
-    const res = await fetch(`/api/groups/${currentGroupId}`, {
-        method: 'PATCH',
-        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, description, avatar, bannerColor })
-    });
-
-    if (res.ok) {
-        const updated = await res.json();
-        // Update header
-        document.querySelector('.chat-title').innerText = updated.name;
-        // Update sidebar item
-        const item = document.querySelector(`.group-item[data-id="${currentGroupId}"]`);
-        if (item) {
-            const nameEl = item.querySelector('.group-name');
-            if (nameEl) nameEl.innerText = updated.name;
-            const avatarEl = item.querySelector('.group-avatar');
-            if (avatarEl) avatarEl.innerText = updated.avatar;
-        }
-        applyProfileBanner(document.querySelector('#groupInfoModal .gp-banner'), '', updated.bannerColor);
-        _selectedGroupBanner = null;
-        closeGroupSettings();
-    } else {
-        showMeshtProblem('Не удалось сохранить. Проверьте соединение и повторите.','Could not save your changes. Check the connection and try again.');
-    }
-}
-
-// Handle group_updated socket event - registered after socket init
 function registerGroupUpdatedHandler() {
     if (!socket) return;
-    socket.on('group_updated', ({ group }) => {
-        if (!group) return;
-        if (currentGroupId === String(group._id)) {
-            document.querySelector('.chat-title').innerText = group.name;
-        }
-        const item = document.querySelector(`.group-item[data-id="${group._id}"]`);
-        if (item) {
-            const nameEl = item.querySelector('.group-name');
-            if (nameEl) nameEl.innerText = group.name;
-            const avatarEl = item.querySelector('.group-avatar');
-            if (avatarEl) avatarEl.innerText = group.avatar;
-        }
-    });
+    socket.on('group_updated', ({group}) => { if(group) window.MeshtGroups?.updateRow(group); });
+    socket.on('group_agenda_changed', event => window.MeshtGroups?.changed(event));
 }
 
 // ═══════════════════════════════════════════════
@@ -4699,7 +4414,7 @@ async function confirmDeleteAccount() {
     const account=currentUser?.username;if(!account)return;
     const ok=await protectedMeshtAction('account-delete:'+account,{
         title:meshtUi('Удалить аккаунт?','Delete account?'),
-        message:meshtUi(`Аккаунт «${account}», связанная переписка, созданные вами группы и каналы будут удалены. Это необратимо.`,`The account “${account}”, its conversations, and groups and channels you created will be removed. This cannot be undone.`),
+        message:meshtUi(`Аккаунт «${account}», его переписка и ваши группы будут удалены. Публикации каналов останутся доступны читателям, но редакцию нельзя будет восстановить.`,`The account “${account}”, its conversations and your groups will be removed. Channel publications will remain readable, but editorial access cannot be restored.`),
         accept:meshtUi('Удалить аккаунт','Delete account')
     },'/api/me');
     if(ok){localStorage.clear();location.reload();}
@@ -5428,7 +5143,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!res.ok) throw new Error('banner load');
             const data = await res.json();
             if (generation !== _generation) return;
-            if (data.bannerImage) {
+            if (window.MeshtBureauBanners.isRaster(data.bannerImage)) {
                 const img = new Image();
                 img.src = data.bannerImage;
                 await img.decode();
@@ -5439,6 +5154,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             _ready = true;
             save.disabled = false;
+            window.MeshtBannerGallery?.ready();
             status.textContent = '';
         } catch {
             if (generation === _generation) status.textContent = 'Баннер не загрузился. Закройте редактор и откройте его снова.';

@@ -34,15 +34,17 @@ with ExitStack() as st:
         a.on('dialog',on_native);a.set_default_timeout(12000);a.goto(base)
         a.locator('#loginEmail').fill('qafoil@example.invalid');a.locator('#loginPassword').fill(env['QA_PASSWORD']);a.locator('#loginForm').get_by_text('Войти',exact=True).click();a.wait_for_function('socket?.connected === true')
         dialog=a.locator('#meshtDialog'); okay=a.locator('#meshtDialogAccept');cancel=a.locator('#meshtDialogCancel')
-        # Real validation path: missing group name invokes an in-site notice, not browser alert.
-        a.locator('.tab-btn[data-tab="groups"]').tap(); a.get_by_role('button',name='Создать группу',exact=True).tap()
-        a.locator('#createGroupModal').get_by_role('button',name='Создать',exact=True).tap()
-        expect(dialog).to_be_visible();expect(dialog).to_contain_text('Нужно название')
+        # Group creation now gives actionable inline feedback; an invalid invitation remains an in-site notice.
+        a.locator('.tab-btn[data-tab="groups"]').tap()
+        opener=a.locator('#groups-tab').get_by_role('button',name='Создать группу',exact=True);opener.tap()
+        a.locator('#mgSubmit').tap();expect(a.locator('#mgCreateStatus')).to_have_text('Укажите название группы.')
+        expect(a.locator('#newGroupName')).to_be_focused();expect(dialog).to_be_hidden()
+        a.keyboard.press('Escape');expect(a.locator('#createGroupModal')).to_be_hidden();expect(opener).to_be_focused()
+        a.locator('#joinCodeInput').fill('INVALIDTEST');join=a.locator('#groups-tab .join-code-btn');join.tap()
+        expect(dialog).to_be_visible();expect(dialog).to_contain_text('Группа не найдена')
         expect(okay).to_be_focused();expect(cancel).to_be_hidden()
-        a.keyboard.press('Escape');expect(dialog).to_be_hidden()
-        expect(a.locator('#createGroupModal').get_by_role('button',name='Создать',exact=True)).to_be_focused()
-        a.locator('#createGroupModal .modal-close').tap()
-        print('PASS actual create-group validation, Escape and opener focus; no native alert')
+        a.keyboard.press('Escape');expect(dialog).to_be_hidden();expect(join).to_be_focused()
+        print('PASS actual create-group inline validation and invitation notice; Escape and focus restoration; no native alert')
 
         # Open app settings with native buttons, test scrollability and all section controls.
         a.locator('#burgerBtn').tap()

@@ -85,7 +85,7 @@
     const wrap=own('div','entity'), portrait=own('span','identity',String(name||'—').slice(0,1).toLocaleUpperCase('ru')), words=own('div');
     portrait.setAttribute('aria-hidden','true');
     // Keep third-party URLs out of this privileged page. Same-origin portraits and previous local bitmap avatars are supported.
-    if(typeof avatar==='string' && (/^\/(?:portraits|uploads)\/[a-z\d_.\/-]+$/i.test(avatar)||/^data:image\/(?:png|jpe?g|webp);base64,[A-Za-z0-9+/=]+$/i.test(avatar))){
+    if(typeof avatar==='string' && (/^\/api\/marks\/v1\/(?:user|group|channel)\/\d-\d-\d\.svg$/.test(avatar)||/^\/portraits\/v(?:1\/\d-\d-\d|2\/\d-\d-[0-7])\.svg$/.test(avatar)||/^\/uploads\/[\w-]+\.(?:png|jpe?g|webp)$/i.test(avatar)||/^data:image\/(?:png|jpe?g|webp);base64,[A-Za-z0-9+/=]+$/i.test(avatar))){
       const img=own('img');img.alt='';img.loading='lazy';img.decoding='async';img.addEventListener('error',()=>img.remove());img.src=avatar;portrait.replaceChildren(img);
     } else if(typeof avatar==='string' && avatar.length<=8 && /\p{Extended_Pictographic}/u.test(avatar)){portrait.textContent=avatar;}
     words.append(own('strong',null,name));if(sub)words.append(own('small',null,sub));wrap.append(portrait,words);return wrap;

@@ -12,7 +12,7 @@
     function keepEditorFieldInView() {
         const input = document.activeElement;
         if (!input?.matches('input:not([type=hidden]), textarea, [contenteditable=true]')) return;
-        const scroller = input.closest('.bp-body, .mp-profile-content, .settings-overlay-inner');
+        const scroller = input.closest('.mg-scroll, .press-sheet-body, .bp-body, .mp-profile-content, .settings-overlay-inner');
         if (!scroller) return;
         const viewportBox = scroller.getBoundingClientRect();
         const fieldBox = input.getBoundingClientRect();
@@ -50,7 +50,7 @@
 
     const opened = new Map();
     function focusable(dialog) {
-        return [...dialog.querySelectorAll('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])')]
+        return [...dialog.querySelectorAll('button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), summary, a[href], [tabindex]:not([tabindex="-1"])')]
             .filter(el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden');
     }
     function open(dialog, close, preferred) {

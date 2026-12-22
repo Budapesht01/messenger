@@ -24,3 +24,72 @@
 #bpTemplateGallery [hidden]{display:none}
 #bpTemplateLive{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @media(min-width:650px){#bpTemplateGrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+/* Each local sheet is 4:5 and stacks five 4:1 impressions. Preserve a host
+   element's original background so clearing the plate restores it instantly. */
+.bureau-plate {
+  background-image:var(--bureau-sheet) !important;
+  background-size:100% 500% !important;
+  background-position:center var(--bureau-position) !important;
+  background-repeat:no-repeat !important;
+}
+
+/* Move the action out of the picture. Keep the centre clear at phone widths. */
+#ownProfileModal .ed-card-imprint {
+  align-items:center;
+  gap:8px;
+  padding-block:6px;
+}
+#ownProfileModal .ed-card-imprint .mp-paint-open {
+  position:static;
+  flex:none;
+  gap:6px;
+  border-color:var(--reg-line);
+}
+#ownProfileModal #opBanner[style*="background"],#userProfileModal #upBanner[style*="background"] {
+  width:100%;
+  aspect-ratio:4;
+  min-height:82px;
+}
+#bannerPaintModal #bpTemplateGallery > summary {
+  padding:10px 12px;
+  font:500 21px/1.1 var(--reg-display);
+  letter-spacing:-.02em;
+}
+#bannerPaintModal #bpTemplateGallery summary small {
+  display:block;
+  margin-top:4px;
+  font:500 12px/1.35 var(--reg-body);
+  color:var(--reg-muted);
+  letter-spacing:0;
+}
+#bannerPaintModal #bpTemplateGallery[open] > summary{border-bottom:1px solid var(--reg-line)}
+#bannerPaintModal .bp-template-panel {padding:10px 12px 12px;grid-template-columns:minmax(0,1fr)}
+#bannerPaintModal .bp-series {display:flex;align-items:center;gap:12px}
+#bannerPaintModal .bp-series label {color:var(--reg-muted);font:500 13px var(--reg-body)}
+#bannerPaintModal .bp-series #bpTemplateCollection {min-width:0;color:var(--reg-ink);background:var(--reg-stock);border:1px solid var(--reg-line);font-size:16px}
+#bannerPaintModal .bp-template-cover {gap:8px}
+#bannerPaintModal #bpTemplatePreview {border-radius:0}
+#bannerPaintModal #bpTemplateCount {flex:none;color:var(--reg-muted);font:500 12px/1 var(--reg-mono)}
+#bannerPaintModal #bpTemplateGrid {gap:8px;padding:4px;scroll-padding:4px;margin-inline:-4px}
+#bannerPaintModal #bpTemplateGrid button {display:flex;flex-flow:column;min-height:44px;background:var(--reg-stock);color:var(--reg-ink);border:1px solid var(--reg-line)}
+#bannerPaintModal #bpTemplateGrid button span {font:500 13px/1.24 var(--reg-body);padding:6px;overflow-wrap:anywhere;width:100%}
+#bannerPaintModal #bpTemplateGrid button[aria-pressed=true] {border-color:var(--reg-ink);color:var(--reg-stock);background:var(--reg-ink)}
+#bannerPaintModal #bpTemplateGrid button[aria-pressed=true] span::before {content:'✓ ';font-weight:bold}
+#bannerPaintModal #bpTemplateGrid button:focus-visible {outline:2px solid var(--reg-accent);outline-offset:1px}
+#bannerPaintModal #bpTemplateApply {cursor:pointer}
+#bannerPaintModal #bpTemplateApply:disabled {cursor:wait}
+#bannerPaintModal #bpTemplateRetry {min-height:44px}
+@media (max-width:390px) {
+  #ownProfileModal .ed-card-imprint > span:nth-child(2){display:none}
+}
+
+/* Compare the actual working canvas without adding an undo step. Keep the
+   active action larger than the proof switch even at a 320 px viewport. */
+#bannerPaintModal .bp-proof-actions {display:grid;grid-template-columns:minmax(0,.84fr) minmax(0,1.3fr);gap:8px}
+#bannerPaintModal .bp-proof-actions button {min-width:0;min-height:44px;padding:7px;line-height:1.15;overflow-wrap:anywhere}
+#bannerPaintModal #bpTemplateCompare {color:var(--reg-ink);border:1px solid var(--reg-line);background:var(--reg-stock);cursor:pointer}
+#bannerPaintModal #bpTemplateCompare[aria-pressed=true] {border:2px solid currentColor}
+#bannerPaintModal #bpTemplateCompare:focus-visible {outline:2px solid var(--reg-accent);outline-offset:1px}
+
+#channelProfileInner .cp-banner.bureau-plate {height:auto;min-height:0;aspect-ratio:4;flex:none}
